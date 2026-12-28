@@ -1,0 +1,6 @@
+{
+  "name": "Havyn Chat",
+  "description": "Flagship minimalist mobile messaging app with live notes, per-chat themes, screen doodles, noise-suppressed audio calls, and Havyn AI.",
+  "requestFramePermissions": ["microphone", "camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
