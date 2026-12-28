@@ -1,5 +1,7 @@
 import { App } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { PushNotifications } from '@capacitor/push-notifications';
 import { playReceiveSound } from '../utils/soundEngine';
 
 export const CHAT_REPLY_ACTION_TYPE = 'CHAT_REPLY';
@@ -9,27 +11,66 @@ const CALL_CHANNEL_ID = 'havyn_calls_high';
 
 let initialized = false;
 let isAppActive = true;
+let pushRegistered = false;
+let latestFcmToken: string | null = null;
+let currentHandlers: NotificationHandlers | null = null;
 
 export interface NotificationHandlers {
   onInlineReply: (roomId: string, senderId: string, replyText: string) => Promise<void> | void;
   onOpenChat: (roomId: string, senderId: string) => void;
   onOpenCall?: (roomId: string, callId: string) => void;
   onAppStateChange?: (active: boolean) => void;
+  onFcmToken?: (token: string) => Promise<void> | void;
+  getActiveRoomId?: () => string | null;
 }
 
 export function getAppIsForeground(): boolean {
   return isAppActive && !document.hidden;
 }
 
+export async function registerPushNotifications(
+  onToken?: (token: string) => Promise<void> | void
+): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  if (latestFcmToken && onToken) {
+    try {
+      await onToken(latestFcmToken);
+    } catch {
+      // ignore transient network error
+    }
+  }
+  try {
+    let status = await PushNotifications.checkPermissions();
+    if (status.receive === 'prompt') {
+      status = await PushNotifications.requestPermissions();
+    }
+    if (status.receive !== 'granted') return;
+    await PushNotifications.register();
+    pushRegistered = true;
+  } catch {
+    // FCM unavailable (e.g., missing google-services.json during local test)
+  }
+}
+
 export async function initNotificationSystem(handlers: NotificationHandlers): Promise<void> {
-  if (initialized) return;
+  currentHandlers = handlers;
+
+  // If already initialized (e.g., user changed), just ensure latest FCM token is saved for this user
+  if (initialized) {
+    if (latestFcmToken && handlers.onFcmToken) {
+      Promise.resolve(handlers.onFcmToken(latestFcmToken)).catch(() => {});
+    } else if (!pushRegistered) {
+      void registerPushNotifications(handlers.onFcmToken);
+    }
+    return;
+  }
   initialized = true;
 
   // Web visibility fallback
   const onVis = () => {
     const active = !document.hidden;
     isAppActive = active;
-    handlers.onAppStateChange?.(active);
+    currentHandlers?.onAppStateChange?.(active);
   };
   document.addEventListener('visibilitychange', onVis);
 
@@ -37,7 +78,7 @@ export async function initNotificationSystem(handlers: NotificationHandlers): Pr
   try {
     await App.addListener('appStateChange', ({ isActive }) => {
       isAppActive = isActive;
-      handlers.onAppStateChange?.(isActive);
+      currentHandlers?.onAppStateChange?.(isActive);
     });
   } catch {
     // Running in web browser without Capacitor bridge
@@ -111,19 +152,86 @@ export async function initNotificationSystem(handlers: NotificationHandlers): Pr
       if (!extra.roomId) return;
 
       if (extra.type === 'call' && extra.callId) {
-        handlers.onOpenCall?.(extra.roomId, extra.callId);
+        currentHandlers?.onOpenCall?.(extra.roomId, extra.callId);
         return;
       }
 
       if (!extra.senderId) return;
       if (event.actionId === 'reply' && event.inputValue && event.inputValue.trim()) {
-        await handlers.onInlineReply(extra.roomId, extra.senderId, event.inputValue.trim());
+        await currentHandlers?.onInlineReply(extra.roomId, extra.senderId, event.inputValue.trim());
       } else {
-        handlers.onOpenChat(extra.roomId, extra.senderId);
+        currentHandlers?.onOpenChat(extra.roomId, extra.senderId);
       }
     });
   } catch {
     // Web browser environment fallback
+  }
+
+  // Capacitor Push Notifications (FCM) listeners & registration
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await PushNotifications.addListener('registration', async (token) => {
+        if (!token?.value) return;
+        latestFcmToken = token.value;
+        try {
+          await currentHandlers?.onFcmToken?.(token.value);
+        } catch {
+          // ignore transient sync failure
+        }
+      });
+
+      await PushNotifications.addListener('registrationError', () => {
+        // Silently ignore when google-services.json isn't configured yet
+      });
+
+      await PushNotifications.addListener('pushNotificationReceived', (notification) => {
+        const data = (notification.data || {}) as Record<string, string | undefined>;
+        const roomId = data.roomId || '';
+        const senderId = data.senderId || data.userId || data.partnerId || '';
+        const activeRoom = currentHandlers?.getActiveRoomId?.();
+
+        if (data.type === 'call' && roomId && data.callId) {
+          void showIncomingCallNotification({
+            callId: data.callId,
+            roomId,
+            callerName: notification.title || data.callerName || 'Havyn Audio Call',
+            callerId: senderId,
+          });
+          return;
+        }
+
+        if (roomId && activeRoom === roomId && getAppIsForeground()) {
+          playReceiveSound();
+          return;
+        }
+
+        void showIncomingMessageNotification({
+          id: Math.abs(Date.now() % 2147483000),
+          senderName: notification.title || data.senderName || 'Havyn Chat',
+          text: notification.body || data.text || 'New message',
+          roomId,
+          senderId,
+        });
+      });
+
+      await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+        const data = (action.notification?.data || {}) as Record<string, string | undefined>;
+        const roomId = data.roomId || '';
+        const senderId = data.senderId || data.userId || data.partnerId || '';
+
+        if (data.type === 'call' && roomId && data.callId) {
+          currentHandlers?.onOpenCall?.(roomId, data.callId);
+          return;
+        }
+        if (roomId || senderId) {
+          currentHandlers?.onOpenChat(roomId, senderId);
+        }
+      });
+
+      await registerPushNotifications(handlers.onFcmToken);
+    } catch {
+      // Push plugin unavailable on non-native environments
+    }
   }
 }
 
@@ -143,6 +251,7 @@ export async function requestNotificationPermissions(): Promise<void> {
       }
     }
   }
+  await registerPushNotifications(currentHandlers?.onFcmToken);
 }
 
 export async function showIncomingMessageNotification(params: {

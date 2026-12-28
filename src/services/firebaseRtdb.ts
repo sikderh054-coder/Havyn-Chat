@@ -367,6 +367,14 @@ export const rtdb = {
     }
   },
 
+  async saveFcmToken(userId: string, token: string): Promise<void> {
+    if (!userId || !token) return;
+    await rtdbRequest(`/users/${APP_ID}/${encodeURIComponent(userId)}/fcmToken.json`, {
+      method: 'PUT',
+      body: JSON.stringify(token),
+    });
+  },
+
   async saveAdminRegistryUser(user: ChatUser): Promise<void> {
     const registryKey = user.havynId || user.userId;
     await rtdbRequest(`/users/${APP_ID}/${encodeURIComponent(registryKey)}.json`, {

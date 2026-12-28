@@ -34,8 +34,14 @@ jobs:
       - name: Build web app
         run: npm run build
 
-      - name: Generate and sync Capacitor Android project
-        run: npx cap add android && npx cap sync android
+      - name: Generate Capacitor Android project, icons & sync
+        run: |
+          npx cap add android
+          npx capacitor-assets generate --android
+          if [ -f google-services.json ]; then
+            cp google-services.json android/app/google-services.json
+          fi
+          npx cap sync android
 
       - name: Build debug APK
         run: |

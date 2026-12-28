@@ -660,7 +660,7 @@ export default function App() {
     };
   }, [currentUser, activeRoomId, activePartner]);
 
-  // Register Capacitor App & Local Notifications with CHAT_REPLY inline direct reply
+  // Register Capacitor App, Local & Push (FCM) Notifications with inline direct reply
   useEffect(() => {
     if (!currentUser) return;
     initNotificationSystem({
@@ -677,9 +677,12 @@ export default function App() {
         };
         await rtdb.sendMessage(roomId, msg);
       },
-      onOpenChat: (_roomId, senderId) => {
+      onOpenChat: (roomId, senderId) => {
+        const targetId =
+          senderId ||
+          (roomId ? roomId.split('__').find((id) => id && id !== currentUser.userId) || '' : '');
         setActiveTab('chats');
-        setActivePartnerId(senderId);
+        if (targetId) setActivePartnerId(targetId);
       },
       onOpenCall: async (roomId) => {
         try {
@@ -693,8 +696,12 @@ export default function App() {
           // ignore
         }
       },
+      onFcmToken: async (token) => {
+        await rtdb.saveFcmToken(currentUser.userId, token);
+      },
+      getActiveRoomId: () => activeRoomId,
     });
-  }, [currentUser]);
+  }, [currentUser, activeRoomId]);
 
   const handleAuthenticated = async (user: ChatUser) => {
     persistUser(user);
