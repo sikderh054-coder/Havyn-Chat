@@ -280,9 +280,9 @@ export function InboxView({
 
   return (
     <div className="h-full w-full flex flex-col ambient-canvas text-neutral-950 dark:text-white overflow-hidden">
-      {/* Borderless, Bezel-Free Header with Animated Gradient Brand Name */}
+      {/* Borderless, Bezel-Free Header with Static Brand Color */}
       <header className="px-4 pt-safe min-h-[54px] pb-1 flex items-center justify-between shrink-0 bg-transparent border-0 shadow-none z-10">
-        <h1 className="font-display text-[23px] font-extrabold tracking-[-0.03em] leading-none havyn-brand-shimmer select-none">
+        <h1 className="font-display text-[23px] font-extrabold tracking-[-0.03em] leading-none text-indigo-600 dark:text-indigo-400 select-none">
           Havyn Chat
         </h1>
 
@@ -419,7 +419,7 @@ export function InboxView({
                       <img
                         src={currentUser.noteMusic.artwork}
                         alt={currentUser.noteMusic.title}
-                        className="w-3 h-3 rounded-full object-cover animate-slow-spin shrink-0"
+                        className="w-3 h-3 rounded-full object-cover shrink-0"
                       />
                     ) : (
                       <Music2 className="w-2.5 h-2.5 text-[#007AFF] shrink-0" />
@@ -504,7 +504,7 @@ export function InboxView({
                             <img
                               src={u.noteMusic.artwork}
                               alt={u.noteMusic.title}
-                              className="w-3 h-3 rounded-full object-cover animate-slow-spin shrink-0"
+                              className="w-3 h-3 rounded-full object-cover shrink-0"
                             />
                           ) : (
                             <Music2 className="w-2.5 h-2.5 text-[#007AFF] shrink-0" />

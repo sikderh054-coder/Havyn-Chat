@@ -47,22 +47,30 @@ let ringLoopTimer: number | null = null;
 let activeRingNodes: AudioNode[] = [];
 let activeRingId: RingtoneId | null = null;
 
-function getAudioContext(): AudioContext | null {
+function getAudioContext(allowCreate = false): AudioContext | null {
   try {
+    if (!audioCtx && !allowCreate) {
+      return null;
+    }
     const Ctx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return null;
     if (!audioCtx || audioCtx.state === 'closed') {
+      if (!allowCreate) return null;
       audioCtx = new Ctx();
     }
-    if (audioCtx.state === 'suspended') {
+    if (audioCtx.state === 'suspended' && allowCreate) {
       audioCtx.resume().catch(() => {});
     }
     return audioCtx;
   } catch {
     return null;
   }
+}
+
+export function unlockAudioFromGesture(): void {
+  getAudioContext(true);
 }
 
 export function getSelectedRingtone(): RingtoneId {
@@ -136,10 +144,10 @@ function scheduleTone(
   osc.stop(now + durationSec + 0.03);
 }
 
-/** Messenger/Instagram-style crisp soft "Pop/Swoosh" on sending a message */
+/** Messenger/Instagram-style crisp soft "Pop/Swoosh" on sending a message (user tap) */
 export function playSendSound(): void {
   if (!getSoundEffectsEnabled()) return;
-  const ctx = getAudioContext();
+  const ctx = getAudioContext(true);
   if (!ctx) return;
 
   // Soft rising pitch pop + subtle airy tail
@@ -147,10 +155,10 @@ export function playSendSound(): void {
   scheduleTone(ctx, 540, 0.015, 0.085, 0.038, 'triangle', 920);
 }
 
-/** Clear melodic "Crystal Chime" on receiving an incoming message */
+/** Clear melodic "Crystal Chime" on receiving an incoming message (only if already unlocked by tap) */
 export function playReceiveSound(): void {
   if (!getSoundEffectsEnabled()) return;
-  const ctx = getAudioContext();
+  const ctx = getAudioContext(false);
   if (!ctx) return;
 
   // Clean two-note harmonic bell chime (E5 -> B5)
@@ -160,18 +168,18 @@ export function playReceiveSound(): void {
   scheduleTone(ctx, 1975.53, 0.085, 0.24, 0.02, 'sine');
 }
 
-/** Subtle "Bubble Pop" when double-tapping or adding a reaction */
+/** Subtle "Bubble Pop" when double-tapping or adding a reaction (user tap) */
 export function playReactionSound(): void {
   if (!getSoundEffectsEnabled()) return;
-  const ctx = getAudioContext();
+  const ctx = getAudioContext(true);
   if (!ctx) return;
 
   scheduleTone(ctx, 420, 0, 0.07, 0.09, 'sine', 860);
   scheduleTone(ctx, 840, 0.022, 0.055, 0.035, 'triangle', 1120);
 }
 
-function playRingtoneOnce(id: RingtoneId): void {
-  const ctx = getAudioContext();
+function playRingtoneOnce(id: RingtoneId, allowCreate = false): void {
+  const ctx = getAudioContext(allowCreate);
   if (!ctx) return;
 
   switch (id) {
@@ -255,10 +263,10 @@ function playRingtoneOnce(id: RingtoneId): void {
   }
 }
 
-/** Play a ringtone once as a Settings preview (stops any previous ringtone) */
+/** Play a ringtone once as a Settings preview (user click/tap) */
 export function previewRingtone(id: RingtoneId): void {
   stopRingtone();
-  playRingtoneOnce(id);
+  playRingtoneOnce(id, true);
 }
 
 /** Loop the selected (or specified) ringtone cleanly until stopRingtone() is called */

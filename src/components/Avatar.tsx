@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getAvatarGradient, getInitials } from '../utils/media';
+import { getAvatarGradient, getInitials, sanitizeMediaUrl } from '../utils/media';
 import { HAVYN_AI_AVATAR_URL, HAVYN_AI_ID } from '../data/builtInContacts';
 
 interface AvatarProps {
@@ -50,7 +50,7 @@ export function Avatar({
 }: AvatarProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const isHavynAi = seed === HAVYN_AI_ID;
-  const resolvedSrc = isHavynAi ? HAVYN_AI_AVATAR_URL : src;
+  const resolvedSrc = isHavynAi ? HAVYN_AI_AVATAR_URL : sanitizeMediaUrl(src);
   const showImage = Boolean(resolvedSrc) && !imgFailed;
   const gradient = getAvatarGradient(seed || name);
 

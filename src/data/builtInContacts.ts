@@ -33,23 +33,13 @@ const HAVYN_AI_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 2
       <stop offset="72%" stop-color="#C4B5FD"/>
       <stop offset="100%" stop-color="#6EE7B7"/>
     </linearGradient>
-    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="8" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-    <filter id="softBlur" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="14"/>
-    </filter>
   </defs>
 
   <rect width="256" height="256" rx="128" fill="url(#bg)"/>
   <circle cx="128" cy="128" r="108" fill="url(#innerGlow)"/>
 
   <!-- Atmospheric neural aura glow -->
-  <circle cx="128" cy="128" r="96" stroke="url(#ringGrad)" stroke-width="10" opacity="0.45" filter="url(#softBlur)"/>
+  <circle cx="128" cy="128" r="102" stroke="url(#ringGrad)" stroke-width="8" opacity="0.22"/>
   <!-- Primary crisp neural aura ring -->
   <circle cx="128" cy="128" r="98" stroke="url(#ringGrad)" stroke-width="4.5"/>
   <!-- Secondary orbital ring -->
@@ -65,9 +55,7 @@ const HAVYN_AI_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 2
   <circle cx="66" cy="182" r="2.2" fill="#818CF8" opacity="0.8"/>
 
   <!-- Flagship 4-point Havyn / Gemini star emblem -->
-  <g filter="url(#glow)">
-    <path d="M128 58C131.5 96 159 124.5 198 128C159 131.5 131.5 160 128 198C124.5 160 97 131.5 58 128C97 124.5 124.5 96 128 58Z" fill="url(#starGrad)"/>
-  </g>
+  <path d="M128 58C131.5 96 159 124.5 198 128C159 131.5 131.5 160 128 198C124.5 160 97 131.5 58 128C97 124.5 124.5 96 128 58Z" fill="url(#starGrad)"/>
   <!-- Crisp bright core highlight -->
   <path d="M128 84C130.5 108 148 125.5 172 128C148 130.5 130.5 148 128 172C125.5 148 108 130.5 84 128C108 125.5 125.5 108 128 84Z" fill="#FFFFFF" opacity="0.92"/>
   <!-- Secondary top-right sparkle -->

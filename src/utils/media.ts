@@ -86,6 +86,19 @@ export function getAvatarGradient(seed: string): string {
   return AVATAR_GRADIENTS[hash % AVATAR_GRADIENTS.length];
 }
 
+const MAX_SAFE_INLINE_DATA_URI_LENGTH = 100_000;
+
+export function sanitizeMediaUrl(
+  src?: string | null,
+  maxLength = MAX_SAFE_INLINE_DATA_URI_LENGTH
+): string {
+  if (!src || typeof src !== 'string') return '';
+  if (src.startsWith('data:') && src.length > maxLength) {
+    return '';
+  }
+  return src;
+}
+
 /**
  * Compresses any image File/Blob client-side to WebP/JPEG strictly under maxBytes (default 58KB).
  */
