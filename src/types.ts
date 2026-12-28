@@ -208,9 +208,11 @@ export interface NoteSeenEntry {
 }
 
 export interface ChatUser {
+  id?: string;
   userId: string;
   havynId: string;
   deviceId: string;
+  name?: string;
   fullName: string;
   username: string;
   pinHash: string;
@@ -463,8 +465,9 @@ export interface HavynControls {
   maintenanceMode?: boolean;
   maintenanceMessage?: string;
   noticeBanner?: NoticeBannerPayload | null;
+  notice?: NoticeBannerPayload | null;
   banReason?: string;
-  bans?: Record<string, unknown> | string[];
+  bans?: Record<string, unknown> | unknown[];
   bannedUsers?: string[];
   bannedDevices?: string[];
   popups?: Record<string, ControlPopup> | ControlPopup[];

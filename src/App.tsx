@@ -43,7 +43,11 @@ import { MenuView } from './components/MenuView';
 import { ChatRoom } from './components/ChatRoom';
 import { ProfileView } from './components/ProfileView';
 import { AudioCallOverlay } from './components/AudioCallOverlay';
-import { ControlOverlays, NoticeBanner } from './components/ControlOverlays';
+import {
+  ControlOverlays,
+  NoticeBanner,
+  resolveNoticeBannerText,
+} from './components/ControlOverlays';
 import { AppLockScreen } from './components/AppLockScreen';
 import { initBackNavigation, useBackHandler } from './utils/backNavigation';
 
@@ -102,6 +106,8 @@ export default function App() {
       if (!parsed || typeof parsed !== 'object' || !parsed.userId) return null;
       return {
         ...parsed,
+        id: parsed.id || parsed.havynId || parsed.userId,
+        name: parsed.name || parsed.fullName,
         avatar: sanitizeMediaUrl(parsed.avatar),
         notePhoto: sanitizeMediaUrl(parsed.notePhoto),
       };
@@ -239,6 +245,8 @@ export default function App() {
     if (u) {
       const sanitized: ChatUser = {
         ...u,
+        id: u.id || u.havynId || u.userId,
+        name: u.name || u.fullName,
         avatar: sanitizeMediaUrl(u.avatar),
         notePhoto: sanitizeMediaUrl(u.notePhoto),
       };
@@ -1429,10 +1437,14 @@ export default function App() {
     appendCallLog(call, 'started');
   };
 
+  const hasNoticeBanner = Boolean(resolveNoticeBannerText(controls));
+
   if (!currentUser) {
     return (
-      <div className="h-full w-full flex flex-col">
-        <NoticeBanner message={controls?.noticeBanner} />
+      <div
+        className={`h-full w-full flex flex-col ${hasNoticeBanner ? 'notice-banner-offset' : ''}`}
+      >
+        <NoticeBanner controls={controls} />
         <div className="flex-1 overflow-hidden">
           <AuthScreen
             darkMode={darkMode}
@@ -1442,6 +1454,7 @@ export default function App() {
         </div>
         <ControlOverlays
           controls={controls}
+          currentUser={null}
           deviceId={getOrCreateDeviceId()}
           dismissedPopupIds={dismissedPopupIds}
           onDismissPopup={(id) => setDismissedPopupIds((prev) => [...prev, id])}
@@ -1453,8 +1466,12 @@ export default function App() {
   }
 
   return (
-    <div className="h-full w-full flex flex-col ambient-canvas text-neutral-950 dark:text-white overflow-hidden">
-      <NoticeBanner message={controls?.noticeBanner} />
+    <div
+      className={`h-full w-full flex flex-col ambient-canvas text-neutral-950 dark:text-white overflow-hidden ${
+        hasNoticeBanner ? 'notice-banner-offset' : ''
+      }`}
+    >
+      <NoticeBanner controls={controls} />
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* LEFT COLUMN (Mobile full screen Home with 4-tab bottom bar / Desktop sidebar rail) */}
@@ -1790,6 +1807,7 @@ export default function App() {
       {/* Havyn Store Admin Control Overlays */}
       <ControlOverlays
         controls={controls}
+        currentUser={currentUser}
         userId={currentUser.userId}
         deviceId={currentUser.deviceId}
         dismissedPopupIds={dismissedPopupIds}

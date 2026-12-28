@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShieldAlert, Wrench, Download, X, Ban, Megaphone } from 'lucide-react';
+import { ShieldAlert, Wrench, Download, X, Ban, Megaphone, Clock } from 'lucide-react';
 import {
   APP_VERSION,
+  type ChatUser,
   type ControlPopup,
   type HavynControls,
   type NoticeBannerPayload,
@@ -9,6 +11,7 @@ import {
 
 interface ControlOverlaysProps {
   controls: HavynControls | null;
+  currentUser?: ChatUser | null;
   userId?: string;
   deviceId?: string;
   dismissedPopupIds: string[];
@@ -17,14 +20,72 @@ interface ControlOverlaysProps {
   onDismissUpdate: (version: string) => void;
 }
 
+interface ActiveBanInfo {
+  banned: boolean;
+  reason?: string;
+  permanent?: boolean;
+  expiresAtMs?: number;
+}
+
+function parseExpiresAtMs(raw: unknown): number | undefined {
+  if (raw === null || raw === undefined || raw === '' || raw === false) return undefined;
+  let num = typeof raw === 'number' ? raw : Number(raw);
+  if ((!Number.isFinite(num) || num <= 0) && typeof raw === 'string') {
+    const parsedDate = Date.parse(raw);
+    if (Number.isFinite(parsedDate) && parsedDate > 0) {
+      num = parsedDate;
+    }
+  }
+  if (!Number.isFinite(num) || num <= 0) return undefined;
+  return num < 1e12 ? num * 1000 : num;
+}
+
+function formatCountdownMMSS(remainingMs: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 function getBanInfo(
   controls: HavynControls | null,
-  userId?: string,
-  deviceId?: string
-): { banned: boolean; reason?: string } {
+  currentUser: ChatUser | null | undefined,
+  userId: string | undefined,
+  deviceId: string | undefined,
+  nowMs: number
+): ActiveBanInfo {
   if (!controls || typeof controls !== 'object') return { banned: false };
+
+  const myIds = [
+    currentUser?.id,
+    currentUser?.userId,
+    currentUser?.havynId,
+    currentUser?.username,
+    currentUser?.name,
+    currentUser?.fullName,
+    currentUser?.username ? `u_${currentUser.username}` : '',
+    userId,
+    deviceId,
+  ]
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase());
+
+  if (myIds.length === 0) return { banned: false };
+  const myIdSet = new Set(myIds);
+  const matchesTarget = (candidate: unknown): boolean => {
+    if (candidate === null || candidate === undefined) return false;
+    const norm = String(candidate).trim().toLowerCase();
+    if (!norm) return false;
+    return norm === 'all' || myIdSet.has(norm);
+  };
+
+  const defaultReason =
+    typeof controls.banReason === 'string' && controls.banReason.trim()
+      ? controls.banReason.trim()
+      : undefined;
+
   const extractReason = (entry: unknown): string | undefined => {
-    if (typeof entry === 'string' && entry.trim() && entry !== 'true') {
+    if (typeof entry === 'string' && entry.trim() && entry.trim().toLowerCase() !== 'true') {
       return entry.trim();
     }
     if (entry && typeof entry === 'object') {
@@ -32,43 +93,78 @@ function getBanInfo(
       const candidate = obj.reason || obj.banReason || obj.message || obj.note;
       if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
     }
-    return undefined;
+    return defaultReason;
   };
 
-  const defaultReason = typeof controls.banReason === 'string' ? controls.banReason : undefined;
+  // Legacy bannedUsers / bannedDevices arrays (case-insensitive)
+  const legacyLists = [
+    ...(Array.isArray(controls.bannedUsers) ? controls.bannedUsers : []),
+    ...(Array.isArray(controls.bannedDevices) ? controls.bannedDevices : []),
+  ];
+  for (const val of legacyLists) {
+    if (matchesTarget(val)) {
+      return { banned: true, reason: defaultReason, permanent: true };
+    }
+  }
 
-  const check = (val: string): { banned: boolean; reason?: string } => {
-    if (!val) return { banned: false };
-    if (
-      (Array.isArray(controls.bannedUsers) && controls.bannedUsers.includes(val)) ||
-      (Array.isArray(controls.bannedDevices) && controls.bannedDevices.includes(val))
-    ) {
-      return { banned: true, reason: defaultReason };
+  // Normalize Firebase controls.bans whether Array or Object map
+  const banEntries: Array<{ key?: string; value: unknown }> = Array.isArray(controls.bans)
+    ? controls.bans.map((value) => ({ value }))
+    : controls.bans && typeof controls.bans === 'object'
+      ? Object.entries(controls.bans).map(([key, value]) => ({ key, value }))
+      : [];
+
+  // Also ensure Object.values path works seamlessly when entries are structured objects
+  if (banEntries.length === 0 && controls.bans && typeof controls.bans === 'object') {
+    for (const value of Object.values(controls.bans)) {
+      banEntries.push({ value });
     }
-    if (Array.isArray(controls.bans) && controls.bans.includes(val)) {
-      return { banned: true, reason: defaultReason };
+  }
+
+  for (const { key, value } of banEntries) {
+    if (!value) continue;
+
+    if (typeof value === 'string' || typeof value === 'boolean') {
+      if (matchesTarget(typeof value === 'string' ? value : key) || (value === true && matchesTarget(key))) {
+        return { banned: true, reason: extractReason(value), permanent: true };
+      }
+      continue;
     }
-    if (controls.bans && typeof controls.bans === 'object' && !Array.isArray(controls.bans)) {
-      const entry = (controls.bans as Record<string, unknown>)[val];
-      if (entry) {
+
+    if (typeof value === 'object') {
+      const ban = value as Record<string, unknown>;
+      if (ban.active === false) continue;
+
+      const hit =
+        matchesTarget(ban.userId) ||
+        matchesTarget(ban.id) ||
+        matchesTarget(ban.targetId) ||
+        matchesTarget(ban.username) ||
+        matchesTarget(ban.deviceId) ||
+        matchesTarget(key);
+
+      if (!hit) continue;
+
+      const isPermanent = ban.permanent === true;
+      const expiresAtMs = isPermanent ? undefined : parseExpiresAtMs(ban.expiresAt);
+
+      if (isPermanent || !expiresAtMs || expiresAtMs > nowMs) {
         return {
           banned: true,
-          reason: extractReason(entry) || defaultReason,
+          reason: extractReason(ban),
+          permanent: isPermanent || !expiresAtMs,
+          expiresAtMs: isPermanent ? undefined : expiresAtMs,
         };
       }
     }
-    return { banned: false };
-  };
+  }
 
-  const userHit = userId ? check(userId) : { banned: false };
-  if (userHit.banned) return userHit;
-  const deviceHit = deviceId ? check(deviceId) : { banned: false };
-  if (deviceHit.banned) return deviceHit;
   return { banned: false };
 }
 
 function findTargetedPopup(
   controls: HavynControls | null,
+  currentUser: ChatUser | null | undefined,
   userId?: string,
   deviceId?: string,
   dismissedIds: string[] = []
@@ -85,16 +181,31 @@ function findTargetedPopup(
       if (p && typeof p === 'object') candidates.push({ id, ...p });
     }
   }
+  const myIds = new Set(
+    [
+      currentUser?.id,
+      currentUser?.userId,
+      currentUser?.havynId,
+      currentUser?.username,
+      userId,
+      deviceId,
+    ]
+      .filter(Boolean)
+      .map((v) => String(v).trim().toLowerCase())
+  );
+
   for (const p of candidates) {
     if (!p || p.enabled === false) continue;
     const title = typeof p.title === 'string' ? p.title : '';
     const message = typeof p.message === 'string' ? p.message : '';
     const pid = (typeof p.id === 'string' && p.id) || `${title}-${message}`;
     if (dismissedIds.includes(pid)) continue;
+    const targetUserNorm = p.targetUserId ? String(p.targetUserId).trim().toLowerCase() : '';
+    const targetDeviceNorm = p.targetDeviceId ? String(p.targetDeviceId).trim().toLowerCase() : '';
     const matchesTarget =
-      (!p.targetUserId && !p.targetDeviceId) ||
-      (userId && p.targetUserId === userId) ||
-      (deviceId && p.targetDeviceId === deviceId);
+      (!targetUserNorm && !targetDeviceNorm) ||
+      (targetUserNorm && (targetUserNorm === 'all' || myIds.has(targetUserNorm))) ||
+      (targetDeviceNorm && myIds.has(targetDeviceNorm));
     if (matchesTarget && (title || message)) {
       return { ...p, id: pid, title, message };
     }
@@ -102,35 +213,66 @@ function findTargetedPopup(
   return null;
 }
 
-export function resolveNoticeBannerText(message?: NoticeBannerPayload | null): string {
-  if (!message) return '';
-  if (typeof message === 'string') return message.trim();
-  if (typeof message === 'object') {
-    if (message.enabled === false) return '';
+function extractNoticeFromPayload(payload?: NoticeBannerPayload | null): string {
+  if (!payload) return '';
+  if (typeof payload === 'string') return payload.trim();
+  if (typeof payload === 'object') {
+    if (payload.enabled !== true) return '';
     const candidate =
-      typeof message.text === 'string'
-        ? message.text
-        : typeof message.message === 'string'
-          ? message.message
+      typeof payload.text === 'string'
+        ? payload.text
+        : typeof payload.message === 'string'
+          ? payload.message
           : '';
     return candidate.trim();
   }
   return '';
 }
 
-export function NoticeBanner({ message }: { message?: NoticeBannerPayload | null }) {
-  const text = resolveNoticeBannerText(message);
+export function resolveNoticeBannerText(
+  input?: HavynControls | NoticeBannerPayload | null
+): string {
+  if (!input) return '';
+  if (typeof input === 'string') return input.trim();
+  if (typeof input === 'object') {
+    if ('noticeBanner' in input || 'notice' in input) {
+      const ctrl = input as HavynControls;
+      return (
+        extractNoticeFromPayload(ctrl.noticeBanner) ||
+        extractNoticeFromPayload(ctrl.notice)
+      );
+    }
+    return extractNoticeFromPayload(input as NoticeBannerPayload);
+  }
+  return '';
+}
+
+export function NoticeBanner({
+  controls,
+  message,
+}: {
+  controls?: HavynControls | null;
+  message?: NoticeBannerPayload | null;
+}) {
+  const text = resolveNoticeBannerText(controls ?? message);
   if (!text) return null;
   return (
-    <div className="w-full px-4 py-2 bg-[#007AFF] text-white text-xs font-medium flex items-center justify-center gap-2 shrink-0">
-      <Megaphone className="w-3.5 h-3.5 shrink-0" />
-      <span className="truncate">{text}</span>
+    <div
+      role="status"
+      aria-live="polite"
+      className="notice-banner-fixed bg-[#007AFF] text-white shadow-md"
+    >
+      <div className="h-[44px] px-4 flex items-center justify-center gap-2 text-xs font-semibold">
+        <Megaphone className="w-3.5 h-3.5 shrink-0" />
+        <span className="truncate">{text}</span>
+      </div>
     </div>
   );
 }
 
 export function ControlOverlays({
   controls,
+  currentUser,
   userId,
   deviceId,
   dismissedPopupIds,
@@ -138,12 +280,30 @@ export function ControlOverlays({
   dismissedUpdateVersion,
   onDismissUpdate,
 }: ControlOverlaysProps) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const banInfo = getBanInfo(controls, currentUser, userId, deviceId, nowMs);
+  const hasActiveTimedBan = Boolean(
+    banInfo.banned && !banInfo.permanent && banInfo.expiresAtMs
+  );
+
+  useEffect(() => {
+    if (!hasActiveTimedBan) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [hasActiveTimedBan]);
+
   if (!controls) return null;
 
   // 1. Kill Switch
   if (controls.appEnabled === false) {
     return (
-      <div className="fixed inset-0 z-[100] bg-white dark:bg-[#0B0C0E] flex flex-col items-center justify-center px-8 text-center">
+      <div className="fixed inset-0 ban-overlay-z bg-white dark:bg-[#0B0C0E] flex flex-col items-center justify-center px-8 text-center">
         <div className="w-16 h-16 rounded-3xl bg-red-50 dark:bg-red-950/50 text-red-500 flex items-center justify-center mb-5">
           <ShieldAlert className="w-8 h-8" />
         </div>
@@ -157,22 +317,39 @@ export function ControlOverlays({
     );
   }
 
-  // 2. Ban enforcement
-  const banInfo = getBanInfo(controls, userId, deviceId);
+  // 2. Ban enforcement (Permanent or Timed with live MM:SS countdown)
   if (banInfo.banned) {
+    const remainingMs =
+      !banInfo.permanent && banInfo.expiresAtMs
+        ? Math.max(0, banInfo.expiresAtMs - nowMs)
+        : null;
+
     return (
-      <div className="fixed inset-0 z-[100] bg-white dark:bg-[#0B0C0E] flex flex-col items-center justify-center px-8 text-center">
+      <div className="fixed inset-0 ban-overlay-z bg-white dark:bg-[#0B0C0E] flex flex-col items-center justify-center px-8 text-center">
         <div className="w-16 h-16 rounded-3xl bg-red-50 dark:bg-red-950/40 text-red-500 flex items-center justify-center mb-5">
           <Ban className="w-8 h-8" />
         </div>
         <h2 className="font-display text-2xl font-bold text-neutral-950 dark:text-white">
-          Account Suspended
+          {remainingMs !== null ? 'Temporarily Suspended' : 'Account Suspended'}
         </h2>
         <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300 max-w-xs leading-relaxed">
           Your account or device has been restricted from accessing Havyn Chat.
         </p>
+
+        {remainingMs !== null && (
+          <div className="mt-4 w-full max-w-xs rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-500/25 px-4 py-3 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300">
+              <Clock className="w-4 h-4 shrink-0" />
+              <span className="text-xs font-bold uppercase tracking-wider">Time Remaining</span>
+            </div>
+            <span className="font-mono-tabular text-lg font-extrabold text-amber-700 dark:text-amber-300">
+              {formatCountdownMMSS(remainingMs)}
+            </span>
+          </div>
+        )}
+
         {banInfo.reason && (
-          <div className="mt-4 w-full max-w-xs rounded-2xl bg-red-50/90 dark:bg-red-950/35 border border-red-500/20 px-4 py-3 text-left">
+          <div className="mt-3.5 w-full max-w-xs rounded-2xl bg-red-50/90 dark:bg-red-950/35 border border-red-500/20 px-4 py-3 text-left">
             <p className="text-[11px] font-bold uppercase tracking-wider text-red-600 dark:text-red-400">
               Reason
             </p>
@@ -181,6 +358,7 @@ export function ControlOverlays({
             </p>
           </div>
         )}
+
         {deviceId && (
           <p className="mt-4 font-mono-tabular text-xs text-neutral-400">
             Device ID: {deviceId}
@@ -213,7 +391,7 @@ export function ControlOverlays({
     update?.latestVersion !== APP_VERSION &&
     (update?.forceUpdate || update?.latestVersion !== dismissedUpdateVersion);
 
-  const popup = findTargetedPopup(controls, userId, deviceId, dismissedPopupIds);
+  const popup = findTargetedPopup(controls, currentUser, userId, deviceId, dismissedPopupIds);
 
   return (
     <AnimatePresence>

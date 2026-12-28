@@ -399,7 +399,7 @@ export const rtdb = {
     user: ChatUser,
     status: 'online' | 'offline' = 'online'
   ): Promise<void> {
-    const registryId = user.havynId || user.userId;
+    const registryId = user.id || user.havynId || user.userId;
     if (!registryId) return;
     let fallbackDeviceId = user.deviceId || '';
     if (!fallbackDeviceId) {
@@ -411,7 +411,7 @@ export const rtdb = {
         fallbackDeviceId = 'DEV-UNKNOWN';
       }
     }
-    const displayName = user.fullName || user.username || registryId;
+    const displayName = user.name || user.fullName || user.username || registryId;
     await rtdbRequest(`/users/${APP_ID}/${encodeURIComponent(registryId)}.json`, {
       method: 'PUT',
       body: JSON.stringify({

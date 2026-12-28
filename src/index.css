@@ -264,6 +264,23 @@
   padding-top: max(0.5rem, env(safe-area-inset-top));
 }
 
+.notice-banner-fixed {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 99999;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.notice-banner-offset {
+  padding-top: calc(44px + env(safe-area-inset-top, 0px));
+}
+
+.ban-overlay-z {
+  z-index: 100000;
+}
+
 /* Custom vertical range slider for doodle brush size */
 input[type="range"].brush-slider {
   -webkit-appearance: none;
