@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { App } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 
 interface BackEntry {
   id: number;
@@ -56,27 +57,35 @@ export function initBackNavigation(): void {
 
   // Native Capacitor Android hardware Back button listener
   try {
-    void App.addListener('backButton', () => {
-      const handled = popTopFromStack(false);
-      if (!handled) {
-        // Already on main Inbox/Home screen: minimize smoothly (fallback to exit)
-        try {
-          void App.minimizeApp().catch(() => {
+    if (
+      typeof Capacitor !== 'undefined' &&
+      typeof Capacitor.isNativePlatform === 'function' &&
+      Capacitor.isNativePlatform() &&
+      typeof Capacitor.isPluginAvailable === 'function' &&
+      Capacitor.isPluginAvailable('App')
+    ) {
+      void App.addListener('backButton', () => {
+        const handled = popTopFromStack(false);
+        if (!handled) {
+          // Already on main Inbox/Home screen: minimize smoothly (fallback to exit)
+          try {
+            void App.minimizeApp().catch(() => {
+              try {
+                void App.exitApp();
+              } catch {
+                // ignore
+              }
+            });
+          } catch {
             try {
               void App.exitApp();
             } catch {
-              // ignore on web
+              // ignore
             }
-          });
-        } catch {
-          try {
-            void App.exitApp();
-          } catch {
-            // ignore on web
           }
         }
-      }
-    });
+      });
+    }
   } catch {
     // Running inside a standard browser without Capacitor native bridge
   }

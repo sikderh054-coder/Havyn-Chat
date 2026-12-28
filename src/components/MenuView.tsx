@@ -904,7 +904,7 @@ export function MenuView({
       {showChangePin && (
         <div
           onClick={() => setShowChangePin(false)}
-          className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center"
+          className="fixed inset-0 z-[120] bg-black/60 flex items-end sm:items-center justify-center"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -967,7 +967,7 @@ export function MenuView({
       {showAppLockSetup && (
         <div
           onClick={() => setShowAppLockSetup(false)}
-          className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center"
+          className="fixed inset-0 z-[120] bg-black/60 flex items-end sm:items-center justify-center"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1020,7 +1020,7 @@ export function MenuView({
       {showAiKeyModal && (
         <div
           onClick={() => setShowAiKeyModal(false)}
-          className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center"
+          className="fixed inset-0 z-[120] bg-black/60 flex items-end sm:items-center justify-center"
         >
           <div
             onClick={(e) => e.stopPropagation()}

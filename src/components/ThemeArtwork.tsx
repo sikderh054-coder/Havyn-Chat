@@ -1072,7 +1072,7 @@ export function ThemeCustomizeSheet({
                         className="absolute inset-0 bg-black"
                         style={{ opacity: stagedDim / 100 }}
                       />
-                      <div className="relative z-10 w-9 h-9 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-sm">
+                      <div className="relative z-10 w-9 h-9 rounded-full bg-black/65 text-white flex items-center justify-center">
                         <ImagePlus className="w-4.5 h-4.5" />
                       </div>
                     </>
@@ -1254,7 +1254,7 @@ export function ThemeCustomizeSheet({
       </div>
 
       {/* Bottom Pinned Preview & Apply Bar */}
-      <div className="shrink-0 pb-safe px-4 pt-3 pb-4 border-t border-black/[0.06] dark:border-white/[0.08] bg-[#FBFBFD]/92 dark:bg-[#0B0C0F]/92 backdrop-blur-xl">
+      <div className="shrink-0 pb-safe px-4 pt-3 pb-4 border-t border-black/[0.06] dark:border-white/[0.08] bg-[#FFFFFF] dark:bg-[#0B0C0F]">
         <div className="flex items-center gap-2.5 max-w-md mx-auto">
           <button
             type="button"
@@ -1319,19 +1319,19 @@ export function ThemeCustomizeSheet({
               <button
                 type="button"
                 onClick={() => setShowPreview(false)}
-                className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-md cursor-pointer ${
+                className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer ${
                   isPreviewDark
-                    ? 'bg-black/30 text-white border border-white/15'
-                    : 'bg-white/75 text-neutral-900 border border-black/[0.06]'
+                    ? 'bg-black/55 text-white border border-white/15'
+                    : 'bg-white/95 text-neutral-900 border border-black/[0.06]'
                 }`}
               >
                 <X className="w-5 h-5" />
               </button>
               <div
-                className={`px-4 py-1.5 rounded-2xl backdrop-blur-xl text-center border ${
+                className={`px-4 py-1.5 rounded-2xl text-center border ${
                   isPreviewDark
-                    ? 'bg-white/15 border-white/15 text-white'
-                    : 'bg-white/80 border-white/70 text-neutral-900'
+                    ? 'bg-black/55 border-white/15 text-white'
+                    : 'bg-white/95 border-white/70 text-neutral-900'
                 }`}
               >
                 <p className="text-sm font-bold leading-tight">{selectedThemeMeta.name}</p>
@@ -1358,7 +1358,7 @@ export function ThemeCustomizeSheet({
               <button
                 type="button"
                 onClick={() => setShowPreview(false)}
-                className="flex-1 h-12 rounded-full bg-black/45 backdrop-blur-md text-white border border-white/20 text-sm font-semibold cursor-pointer"
+                className="flex-1 h-12 rounded-full bg-black/65 text-white border border-white/20 text-sm font-semibold cursor-pointer"
               >
                 Back
               </button>

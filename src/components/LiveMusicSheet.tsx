@@ -119,7 +119,7 @@ export function LiveMusicSheet({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       onClick={onClose}
-      className="fixed inset-0 z-[78] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center"
+      className="fixed inset-0 z-[78] bg-black/60 flex items-end sm:items-center justify-center"
     >
       <motion.div
         initial={{ y: '100%' }}

@@ -274,7 +274,7 @@ export function NoteComposer({ user, friends = [], onShare, onClose }: NoteCompo
     if (!url) return;
 
     const audio = new Audio();
-    audio.preload = 'auto';
+    audio.preload = 'none';
     audio.volume = 0.88;
     audio.src = url;
     auditionRef.current = audio;
@@ -364,7 +364,7 @@ export function NoteComposer({ user, friends = [], onShare, onClose }: NoteCompo
     let audio = auditionRef.current;
     if (!audio) {
       audio = new Audio(url);
-      audio.preload = 'auto';
+      audio.preload = 'none';
       audio.volume = 0.88;
       auditionRef.current = audio;
     }
@@ -539,6 +539,7 @@ export function NoteComposer({ user, friends = [], onShare, onClose }: NoteCompo
     stopAudition();
     audioRef.current?.pause();
     const audio = new Audio(src);
+    audio.preload = 'none';
     audio.volume = 0.85;
     audio.onended = () => setPlayingTrackId(null);
     audio.onerror = () => setPlayingTrackId(null);
@@ -771,7 +772,7 @@ export function NoteComposer({ user, friends = [], onShare, onClose }: NoteCompo
         {/* Cloud Thought Bubble */}
         <div className="relative w-full max-w-[292px] flex flex-col items-center">
           <div
-            className={`w-full min-h-[78px] max-h-[104px] flex flex-col justify-between rounded-[24px] px-4 pt-2.5 pb-2 border backdrop-blur-xl transition-all duration-200 ${activeStyle.bubble}`}
+            className={`w-full min-h-[78px] max-h-[104px] flex flex-col justify-between rounded-[24px] px-4 pt-2.5 pb-2 border transition-all duration-200 ${activeStyle.bubble}`}
           >
             <div className="flex items-start gap-1.5 min-h-[34px]">
               <textarea
@@ -1353,7 +1354,7 @@ export function NoteComposer({ user, friends = [], onShare, onClose }: NoteCompo
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowLocationPrompt(false)}
-            className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-end justify-center"
+            className="fixed inset-0 z-[80] bg-black/60 flex items-end justify-center"
           >
             <motion.div
               initial={{ y: '100%' }}
@@ -1407,7 +1408,7 @@ export function NoteComposer({ user, friends = [], onShare, onClose }: NoteCompo
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowGifSheet(false)}
-            className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-end justify-center"
+            className="fixed inset-0 z-[80] bg-black/60 flex items-end justify-center"
           >
             <motion.div
               initial={{ y: '100%' }}
@@ -1479,7 +1480,7 @@ export function NoteComposer({ user, friends = [], onShare, onClose }: NoteCompo
               setPlayingTrackId(null);
               setShowMusicSheet(false);
             }}
-            className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-end justify-center"
+            className="fixed inset-0 z-[80] bg-black/60 flex items-end justify-center"
           >
             <motion.div
               initial={{ y: '100%' }}

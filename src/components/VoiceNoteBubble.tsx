@@ -82,7 +82,7 @@ export function VoiceNoteBubble({ src, duration = 0, isMe }: VoiceNoteBubbleProp
       className="flex items-center gap-2.5 min-w-[220px] max-w-[260px]"
       onClick={(e) => e.stopPropagation()}
     >
-      <audio ref={audioRef} src={src} preload="metadata" className="hidden" />
+      <audio ref={audioRef} src={src} preload="none" className="hidden" />
 
       <button
         type="button"

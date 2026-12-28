@@ -8,7 +8,7 @@
     --font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-    --surface-bg: #fbfbfd;
+    --surface-bg: #ffffff;
     --surface-elevated: #ffffff;
     --surface-subtle: #f1f5f9;
     --surface-border: rgba(15, 23, 42, 0.08);
@@ -169,61 +169,53 @@
   }
 }
 
-/* Apple Liquid Glass (iOS / visionOS) surface utilities */
+/* Lightweight solid/semi-transparent surface utilities (Android WebView GPU-safe, zero backdrop-filter) */
 .liquid-glass {
-  background: rgba(255, 255, 255, 0.75);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  backdrop-filter: blur(28px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
 }
 
 .dark .liquid-glass {
-  background: rgba(22, 22, 24, 0.75);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: rgba(22, 23, 28, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 
 .liquid-glass-bar {
-  background: rgba(255, 255, 255, 0.76);
-  -webkit-backdrop-filter: blur(30px) saturate(190%);
-  backdrop-filter: blur(30px) saturate(190%);
-  border-color: rgba(255, 255, 255, 0.45);
-  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.98);
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
 }
 
 .dark .liquid-glass-bar {
-  background: rgba(18, 18, 20, 0.76);
-  border-color: rgba(255, 255, 255, 0.1);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  background: rgba(14, 15, 19, 0.98);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.48);
 }
 
 .liquid-glass-pill {
-  background: rgba(255, 255, 255, 0.78);
-  -webkit-backdrop-filter: blur(26px) saturate(185%);
-  backdrop-filter: blur(26px) saturate(185%);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
 }
 
 .dark .liquid-glass-pill {
-  background: rgba(22, 22, 24, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: rgba(22, 23, 28, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
 }
 
 .liquid-glass-sheet {
-  background: rgba(255, 255, 255, 0.82);
-  -webkit-backdrop-filter: blur(36px) saturate(190%);
-  backdrop-filter: blur(36px) saturate(190%);
-  border-top: 1px solid rgba(255, 255, 255, 0.55);
-  box-shadow: 0 -10px 40px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  background: #ffffff;
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.1);
 }
 
 .dark .liquid-glass-sheet {
-  background: rgba(20, 20, 22, 0.84);
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 -12px 44px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  background: #141519;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.62);
 }
 
 .ig-gradient,
@@ -239,9 +231,9 @@
   color: var(--accent);
 }
 
-/* Whisper-subtle pearlescent / obsidian ambient backdrop for glass refraction */
+/* Lightweight ambient canvas (#FFFFFF light mode default) */
 .ambient-canvas {
-  background-color: #fbfbfd;
+  background-color: #ffffff;
   background-image:
     radial-gradient(at 10% 6%, var(--ambient-1) 0px, transparent 48%),
     radial-gradient(at 90% 10%, var(--ambient-2) 0px, transparent 46%),

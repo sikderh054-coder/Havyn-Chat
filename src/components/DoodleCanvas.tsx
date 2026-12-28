@@ -175,7 +175,7 @@ function renderStrokeToContext(
 
   if (isNeon) {
     ctx.shadowColor = stroke.color;
-    ctx.shadowBlur = Math.max(10, lineWidth * 1.9);
+    ctx.shadowBlur = Math.min(16, Math.max(6, lineWidth * 1.4));
   }
   ctx.strokeStyle = stroke.color;
   ctx.lineWidth = lineWidth;
@@ -436,7 +436,7 @@ export function DoodleCanvas({ scrollY, onSend, onClose }: DoodleCanvasProps) {
       />
 
       {/* Sleek Translucent Frosted Pill Bar directly underneath the chat header (5 Pen Styles) */}
-      <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2 py-1 rounded-full bg-white/75 dark:bg-zinc-900/75 backdrop-blur-md border border-black/[0.08] dark:border-white/15 shadow-sm">
+      <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2 py-1 rounded-full bg-white/95 dark:bg-zinc-900/95 border border-black/[0.08] dark:border-white/15 shadow-sm">
         {[
           { id: 'pen' as DoodleTool, label: 'Fine Pen', icon: PenTool },
           { id: 'arrow' as DoodleTool, label: 'Arrow Pen', icon: ArrowUpRight },
@@ -489,7 +489,7 @@ export function DoodleCanvas({ scrollY, onSend, onClose }: DoodleCanvasProps) {
             type="button"
             onClick={onClose}
             aria-label="Close draw"
-            className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+            className="w-9 h-9 rounded-full bg-black/65 text-white flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
           >
             <X className="w-4.5 h-4.5" />
           </button>
@@ -498,7 +498,7 @@ export function DoodleCanvas({ scrollY, onSend, onClose }: DoodleCanvasProps) {
             onClick={handleUndo}
             disabled={strokeCount === 0}
             aria-label="Undo"
-            className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center disabled:opacity-40 cursor-pointer active:scale-90 transition-transform"
+            className="w-9 h-9 rounded-full bg-black/65 text-white flex items-center justify-center disabled:opacity-40 cursor-pointer active:scale-90 transition-transform"
           >
             <Undo2 className="w-4 h-4" />
           </button>
@@ -506,7 +506,7 @@ export function DoodleCanvas({ scrollY, onSend, onClose }: DoodleCanvasProps) {
             type="button"
             onClick={handleEyedropper}
             aria-label="Eyedropper"
-            className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+            className="w-9 h-9 rounded-full bg-black/65 text-white flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
           >
             <Pipette className="w-4 h-4" />
           </button>

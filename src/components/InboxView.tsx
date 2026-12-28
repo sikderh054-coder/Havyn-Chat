@@ -281,7 +281,7 @@ export function InboxView({
   return (
     <div className="h-full w-full flex flex-col ambient-canvas text-neutral-950 dark:text-white overflow-hidden">
       {/* Borderless, Bezel-Free Header with Animated Gradient Brand Name */}
-      <header className="px-4 pt-safe h-[54px] flex items-center justify-between shrink-0 bg-transparent border-0 shadow-none z-10">
+      <header className="px-4 pt-safe min-h-[54px] pb-1 flex items-center justify-between shrink-0 bg-transparent border-0 shadow-none z-10">
         <h1 className="font-display text-[23px] font-extrabold tracking-[-0.03em] leading-none havyn-brand-shimmer select-none">
           Havyn Chat
         </h1>
@@ -452,11 +452,12 @@ export function InboxView({
               >
                 {hasOwnNote && currentUser.noteAura && (
                   <span
-                    className="pointer-events-none absolute -inset-1.5 rounded-full blur-md opacity-70"
+                    className="pointer-events-none absolute -inset-1 rounded-full opacity-80"
                     style={{
-                      background:
+                      border: `2px solid ${
                         NOTE_AURAS.find((a) => a.id === currentUser.noteAura)?.glowColor ||
-                        'rgba(14,165,233,0.32)',
+                        'rgba(14,165,233,0.45)'
+                      }`,
                     }}
                   />
                 )}
@@ -534,8 +535,8 @@ export function InboxView({
                   >
                     {hasNote && aura && (
                       <span
-                        className="pointer-events-none absolute -inset-1.5 rounded-full blur-md opacity-70"
-                        style={{ background: aura.glowColor }}
+                        className="pointer-events-none absolute -inset-1 rounded-full opacity-80"
+                        style={{ border: `2px solid ${aura.glowColor}` }}
                       />
                     )}
                     <Avatar
@@ -934,7 +935,7 @@ export function InboxView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setActionSheetRow(null)}
-            className="fixed inset-0 z-[75] bg-black/55 backdrop-blur-sm flex items-end justify-center"
+            className="fixed inset-0 z-[75] bg-black/60 flex items-end justify-center"
           >
             <motion.div
               initial={{ y: '100%' }}
@@ -1045,7 +1046,7 @@ export function InboxView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowProfileSheet(false)}
-            className="fixed inset-0 z-[70] bg-black/55 backdrop-blur-sm flex items-end justify-center"
+            className="fixed inset-0 z-[70] bg-black/60 flex items-end justify-center"
           >
             <motion.div
               initial={{ y: '100%' }}
@@ -1138,7 +1139,7 @@ export function InboxView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowNewMessageSheet(false)}
-            className="fixed inset-0 z-[70] bg-black/55 backdrop-blur-sm flex items-end justify-center"
+            className="fixed inset-0 z-[70] bg-black/60 flex items-end justify-center"
           >
             <motion.div
               initial={{ y: '100%' }}

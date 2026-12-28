@@ -121,6 +121,7 @@ export function NoteViewerModal({
   useEffect(() => {
     if (!audioUrl) return;
     const audio = new Audio(audioUrl);
+    audio.preload = 'none';
     audio.volume = 0.88;
     audio.loop = false;
     audioRef.current = audio;
@@ -245,7 +246,7 @@ export function NoteViewerModal({
           ? { top: `${vvBox.top}px`, height: `${vvBox.height}px`, bottom: 'auto' }
           : undefined
       }
-      className="fixed inset-x-0 top-0 bottom-0 z-[75] bg-black/70 backdrop-blur-md flex flex-col items-center justify-center p-0 sm:p-6 overflow-hidden"
+      className="fixed inset-x-0 top-0 bottom-0 z-[75] bg-black/75 flex flex-col items-center justify-center p-0 sm:p-6 overflow-hidden"
     >
       <motion.div
         initial={{ y: 50, opacity: 0, scale: 0.96 }}
@@ -308,7 +309,7 @@ export function NoteViewerModal({
           {/* Text Bubble */}
           {user.quickNote && (
             <div className="relative max-w-[290px] flex flex-col items-center mb-1">
-              <div className={`rounded-[24px] border px-5 py-3 text-center backdrop-blur-xl ${bubbleStyle.box}`}>
+              <div className={`rounded-[24px] border px-5 py-3 text-center ${bubbleStyle.box}`}>
                 <p className={`text-[17px] leading-snug ${bubbleStyle.text}`}>
                   <AppleEmojiText text={user.quickNote} emojiSize="1.2em" />
                 </p>
@@ -470,7 +471,7 @@ export function NoteViewerModal({
         </div>
 
         {/* Docked Bottom Reply & Quick Reactions Bar */}
-        <div className="relative z-20 px-3.5 pt-2.5 pb-safe border-t border-black/[0.06] dark:border-white/10 bg-white/95 dark:bg-[#14161B]/95 backdrop-blur-xl shrink-0">
+        <div className="relative z-20 px-3.5 pt-2.5 pb-safe border-t border-black/[0.06] dark:border-white/10 bg-white dark:bg-[#14161B] shrink-0">
           {isOwnNote ? (
             <button
               type="button"

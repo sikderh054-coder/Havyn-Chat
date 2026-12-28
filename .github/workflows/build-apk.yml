@@ -36,7 +36,10 @@ jobs:
 
       - name: Generate Capacitor Android project, icons & sync
         run: |
-          npx cap add android
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          node scripts/harden-android.mjs
           npx capacitor-assets generate --android
           if [ -f google-services.json ]; then
             cp google-services.json android/app/google-services.json

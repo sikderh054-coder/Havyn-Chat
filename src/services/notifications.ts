@@ -15,6 +15,30 @@ let pushRegistered = false;
 let latestFcmToken: string | null = null;
 let currentHandlers: NotificationHandlers | null = null;
 
+function isNativePlatformSafe(): boolean {
+  try {
+    return (
+      typeof Capacitor !== 'undefined' &&
+      typeof Capacitor.isNativePlatform === 'function' &&
+      Capacitor.isNativePlatform()
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isPluginAvailableSafe(pluginName: string): boolean {
+  try {
+    return (
+      typeof Capacitor !== 'undefined' &&
+      typeof Capacitor.isPluginAvailable === 'function' &&
+      Capacitor.isPluginAvailable(pluginName)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export interface NotificationHandlers {
   onInlineReply: (roomId: string, senderId: string, replyText: string) => Promise<void> | void;
   onOpenChat: (roomId: string, senderId: string) => void;
@@ -31,7 +55,8 @@ export function getAppIsForeground(): boolean {
 export async function registerPushNotifications(
   onToken?: (token: string) => Promise<void> | void
 ): Promise<void> {
-  if (!Capacitor.isNativePlatform()) return;
+  if (!isNativePlatformSafe() || !isPluginAvailableSafe('PushNotifications')) return;
+
   if (latestFcmToken && onToken) {
     try {
       await onToken(latestFcmToken);
@@ -39,16 +64,17 @@ export async function registerPushNotifications(
       // ignore transient network error
     }
   }
+
   try {
     let status = await PushNotifications.checkPermissions();
-    if (status.receive === 'prompt') {
+    if (status?.receive === 'prompt') {
       status = await PushNotifications.requestPermissions();
     }
-    if (status.receive !== 'granted') return;
+    if (status?.receive !== 'granted') return;
     await PushNotifications.register();
     pushRegistered = true;
   } catch {
-    // FCM unavailable (e.g., missing google-services.json during local test)
+    // FCM unavailable or permission denied
   }
 }
 
@@ -67,108 +93,119 @@ export async function initNotificationSystem(handlers: NotificationHandlers): Pr
   initialized = true;
 
   // Web visibility fallback
-  const onVis = () => {
-    const active = !document.hidden;
-    isAppActive = active;
-    currentHandlers?.onAppStateChange?.(active);
-  };
-  document.addEventListener('visibilitychange', onVis);
+  try {
+    const onVis = () => {
+      const active = !document.hidden;
+      isAppActive = active;
+      currentHandlers?.onAppStateChange?.(active);
+    };
+    document.addEventListener('visibilitychange', onVis);
+  } catch {
+    // ignore
+  }
 
   // Capacitor App state monitoring
-  try {
-    await App.addListener('appStateChange', ({ isActive }) => {
-      isAppActive = isActive;
-      currentHandlers?.onAppStateChange?.(isActive);
-    });
-  } catch {
-    // Running in web browser without Capacitor bridge
+  if (isNativePlatformSafe() && isPluginAvailableSafe('App')) {
+    try {
+      await App.addListener('appStateChange', ({ isActive }) => {
+        isAppActive = isActive;
+        currentHandlers?.onAppStateChange?.(isActive);
+      });
+    } catch {
+      // Running without Capacitor App plugin
+    }
   }
 
-  // Create high-priority Android Notification Channels (heads-up banner + vibration)
-  try {
-    await LocalNotifications.createChannel({
-      id: HIGH_PRIORITY_CHANNEL_ID,
-      name: 'Havyn Messages',
-      description: 'New message alerts with sound and vibration',
-      importance: 5,
-      visibility: 1,
-      vibration: true,
-      sound: 'default',
-    });
-    await LocalNotifications.createChannel({
-      id: CALL_CHANNEL_ID,
-      name: 'Havyn Audio Calls',
-      description: 'Incoming audio call alerts',
-      importance: 5,
-      visibility: 1,
-      vibration: true,
-      sound: 'default',
-    });
-  } catch {
-    // Non-Android / web fallback
-  }
+  // Capacitor Local Notifications setup (guarded by isNativePlatform + isPluginAvailable)
+  if (isNativePlatformSafe() && isPluginAvailableSafe('LocalNotifications')) {
+    try {
+      await LocalNotifications.createChannel({
+        id: HIGH_PRIORITY_CHANNEL_ID,
+        name: 'Havyn Messages',
+        description: 'New message alerts with sound and vibration',
+        importance: 5,
+        visibility: 1,
+        vibration: true,
+        sound: 'default',
+      });
+      await LocalNotifications.createChannel({
+        id: CALL_CHANNEL_ID,
+        name: 'Havyn Audio Calls',
+        description: 'Incoming audio call alerts',
+        importance: 5,
+        visibility: 1,
+        vibration: true,
+        sound: 'default',
+      });
+    } catch {
+      // Ignore Android channel errors on unsupported OS versions
+    }
 
-  // Capacitor Local Notifications setup with inline reply & call actions
-  try {
-    await LocalNotifications.registerActionTypes({
-      types: [
-        {
-          id: CHAT_REPLY_ACTION_TYPE,
-          actions: [
-            {
-              id: 'reply',
-              title: 'Reply',
-              input: true,
-              inputPlaceholder: 'Type a reply...',
-              inputButtonTitle: 'Send',
-            },
-            {
-              id: 'open',
-              title: 'Open Chat',
-              foreground: true,
-            },
-          ],
-        },
-        {
-          id: INCOMING_CALL_ACTION_TYPE,
-          actions: [
-            {
-              id: 'answer',
-              title: 'Open Call',
-              foreground: true,
-            },
-          ],
-        },
-      ],
-    });
+    try {
+      await LocalNotifications.registerActionTypes({
+        types: [
+          {
+            id: CHAT_REPLY_ACTION_TYPE,
+            actions: [
+              {
+                id: 'reply',
+                title: 'Reply',
+                input: true,
+                inputPlaceholder: 'Type a reply...',
+                inputButtonTitle: 'Send',
+              },
+              {
+                id: 'open',
+                title: 'Open Chat',
+                foreground: true,
+              },
+            ],
+          },
+          {
+            id: INCOMING_CALL_ACTION_TYPE,
+            actions: [
+              {
+                id: 'answer',
+                title: 'Open Call',
+                foreground: true,
+              },
+            ],
+          },
+        ],
+      });
 
-    await LocalNotifications.addListener('localNotificationActionPerformed', async (event) => {
-      const extra = (event.notification?.extra || {}) as {
-        roomId?: string;
-        senderId?: string;
-        type?: 'message' | 'call';
-        callId?: string;
-      };
-      if (!extra.roomId) return;
+      await LocalNotifications.addListener('localNotificationActionPerformed', async (event) => {
+        try {
+          const extra = (event?.notification?.extra || {}) as {
+            roomId?: string;
+            senderId?: string;
+            type?: 'message' | 'call';
+            callId?: string;
+          };
+          if (!extra.roomId) return;
 
-      if (extra.type === 'call' && extra.callId) {
-        currentHandlers?.onOpenCall?.(extra.roomId, extra.callId);
-        return;
-      }
+          if (extra.type === 'call' && extra.callId) {
+            currentHandlers?.onOpenCall?.(extra.roomId, extra.callId);
+            return;
+          }
 
-      if (!extra.senderId) return;
-      if (event.actionId === 'reply' && event.inputValue && event.inputValue.trim()) {
-        await currentHandlers?.onInlineReply(extra.roomId, extra.senderId, event.inputValue.trim());
-      } else {
-        currentHandlers?.onOpenChat(extra.roomId, extra.senderId);
-      }
-    });
-  } catch {
-    // Web browser environment fallback
+          if (!extra.senderId) return;
+          if (event.actionId === 'reply' && event.inputValue && event.inputValue.trim()) {
+            await currentHandlers?.onInlineReply(extra.roomId, extra.senderId, event.inputValue.trim());
+          } else {
+            currentHandlers?.onOpenChat(extra.roomId, extra.senderId);
+          }
+        } catch {
+          // ignore malformed notification payloads
+        }
+      });
+    } catch {
+      // LocalNotifications actions unavailable
+    }
   }
 
   // Capacitor Push Notifications (FCM) listeners & registration
-  if (Capacitor.isNativePlatform()) {
+  if (isNativePlatformSafe() && isPluginAvailableSafe('PushNotifications')) {
     try {
       await PushNotifications.addListener('registration', async (token) => {
         if (!token?.value) return;
@@ -181,77 +218,91 @@ export async function initNotificationSystem(handlers: NotificationHandlers): Pr
       });
 
       await PushNotifications.addListener('registrationError', () => {
-        // Silently ignore when google-services.json isn't configured yet
+        // Silently ignore if FCM registration fails on test device/emulator
       });
 
       await PushNotifications.addListener('pushNotificationReceived', (notification) => {
-        const data = (notification.data || {}) as Record<string, string | undefined>;
-        const roomId = data.roomId || '';
-        const senderId = data.senderId || data.userId || data.partnerId || '';
-        const activeRoom = currentHandlers?.getActiveRoomId?.();
+        try {
+          const data = (notification?.data || {}) as Record<string, string | undefined>;
+          const roomId = data.roomId || '';
+          const senderId = data.senderId || data.userId || data.partnerId || '';
+          const activeRoom = currentHandlers?.getActiveRoomId?.();
 
-        if (data.type === 'call' && roomId && data.callId) {
-          void showIncomingCallNotification({
-            callId: data.callId,
+          if (data.type === 'call' && roomId && data.callId) {
+            void showIncomingCallNotification({
+              callId: data.callId,
+              roomId,
+              callerName: notification.title || data.callerName || 'Havyn Audio Call',
+              callerId: senderId,
+            });
+            return;
+          }
+
+          if (roomId && activeRoom === roomId && getAppIsForeground()) {
+            playReceiveSound();
+            return;
+          }
+
+          void showIncomingMessageNotification({
+            id: Math.abs(Date.now() % 2147483000),
+            senderName: notification.title || data.senderName || 'Havyn Chat',
+            text: notification.body || data.text || 'New message',
             roomId,
-            callerName: notification.title || data.callerName || 'Havyn Audio Call',
-            callerId: senderId,
+            senderId,
           });
-          return;
+        } catch {
+          // ignore
         }
-
-        if (roomId && activeRoom === roomId && getAppIsForeground()) {
-          playReceiveSound();
-          return;
-        }
-
-        void showIncomingMessageNotification({
-          id: Math.abs(Date.now() % 2147483000),
-          senderName: notification.title || data.senderName || 'Havyn Chat',
-          text: notification.body || data.text || 'New message',
-          roomId,
-          senderId,
-        });
       });
 
       await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
-        const data = (action.notification?.data || {}) as Record<string, string | undefined>;
-        const roomId = data.roomId || '';
-        const senderId = data.senderId || data.userId || data.partnerId || '';
+        try {
+          const data = (action?.notification?.data || {}) as Record<string, string | undefined>;
+          const roomId = data.roomId || '';
+          const senderId = data.senderId || data.userId || data.partnerId || '';
 
-        if (data.type === 'call' && roomId && data.callId) {
-          currentHandlers?.onOpenCall?.(roomId, data.callId);
-          return;
-        }
-        if (roomId || senderId) {
-          currentHandlers?.onOpenChat(roomId, senderId);
+          if (data.type === 'call' && roomId && data.callId) {
+            currentHandlers?.onOpenCall?.(roomId, data.callId);
+            return;
+          }
+          if (roomId || senderId) {
+            currentHandlers?.onOpenChat(roomId, senderId);
+          }
+        } catch {
+          // ignore
         }
       });
 
       await registerPushNotifications(handlers.onFcmToken);
     } catch {
-      // Push plugin unavailable on non-native environments
+      // Push plugin unavailable
     }
   }
 }
 
 export async function requestNotificationPermissions(): Promise<void> {
-  try {
-    const status = await LocalNotifications.checkPermissions();
-    if (status.display !== 'granted') {
-      await LocalNotifications.requestPermissions();
-    }
-  } catch {
-    // Standard Web Notification API fallback
-    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      try {
-        await Notification.requestPermission();
-      } catch {
-        // Ignore blocked permission prompt
+  if (isNativePlatformSafe() && isPluginAvailableSafe('LocalNotifications')) {
+    try {
+      const status = await LocalNotifications.checkPermissions();
+      if (status?.display !== 'granted') {
+        await LocalNotifications.requestPermissions();
       }
+    } catch {
+      // ignore missing Android 13+ notification permission error
+    }
+  } else if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+    try {
+      await Notification.requestPermission();
+    } catch {
+      // Ignore blocked permission prompt
     }
   }
-  await registerPushNotifications(currentHandlers?.onFcmToken);
+
+  try {
+    await registerPushNotifications(currentHandlers?.onFcmToken);
+  } catch {
+    // ignore
+  }
 }
 
 export async function showIncomingMessageNotification(params: {
@@ -271,45 +322,45 @@ export async function showIncomingMessageNotification(params: {
     // ignore
   }
 
-  try {
-    await LocalNotifications.schedule({
-      notifications: [
-        {
-          id: params.id % 2147483000,
-          title: params.senderName,
-          body: params.text,
-          channelId: HIGH_PRIORITY_CHANNEL_ID,
-          actionTypeId: CHAT_REPLY_ACTION_TYPE,
-          extra: {
-            type: 'message',
-            roomId: params.roomId,
-            senderId: params.senderId,
+  if (isNativePlatformSafe() && isPluginAvailableSafe('LocalNotifications')) {
+    try {
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: Math.abs(params.id) % 2147483000,
+            title: params.senderName,
+            body: params.text,
+            channelId: HIGH_PRIORITY_CHANNEL_ID,
+            actionTypeId: CHAT_REPLY_ACTION_TYPE,
+            extra: {
+              type: 'message',
+              roomId: params.roomId,
+              senderId: params.senderId,
+            },
+            schedule: { at: new Date(Date.now() + 60) },
+            sound: 'default',
           },
-          schedule: { at: new Date(Date.now() + 60) },
-          sound: 'default',
-          smallIcon: 'ic_stat_icon_config_sample',
-        },
-      ],
-    });
-  } catch {
-    // Web browser notification fallback when app is backgrounded or in another chat
-    if (
-      typeof Notification !== 'undefined' &&
-      Notification.permission === 'granted'
-    ) {
-      try {
-        const n = new Notification(params.senderName, {
-          body: params.text,
-          tag: `havyn-${params.roomId}`,
-        });
-        n.onclick = () => {
-          window.focus();
-          params.onOpen?.();
-          n.close();
-        };
-      } catch {
-        // Ignore web notification errors
-      }
+        ],
+      });
+      return;
+    } catch {
+      // Fall back safely if LocalNotifications schedule fails
+    }
+  }
+
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try {
+      const n = new Notification(params.senderName, {
+        body: params.text,
+        tag: `havyn-${params.roomId}`,
+      });
+      n.onclick = () => {
+        window.focus();
+        params.onOpen?.();
+        n.close();
+      };
+    } catch {
+      // Ignore web notification errors
     }
   }
 }
@@ -329,43 +380,47 @@ export async function showIncomingCallNotification(params: {
     // ignore
   }
 
-  try {
-    await LocalNotifications.schedule({
-      notifications: [
-        {
-          id: Math.abs(Date.now() % 2147483000),
-          title: params.callerName,
-          body: 'Incoming Havyn Audio Call...',
-          channelId: CALL_CHANNEL_ID,
-          actionTypeId: INCOMING_CALL_ACTION_TYPE,
-          extra: {
-            type: 'call',
-            roomId: params.roomId,
-            senderId: params.callerId,
-            callId: params.callId,
+  if (isNativePlatformSafe() && isPluginAvailableSafe('LocalNotifications')) {
+    try {
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: Math.abs(Date.now() % 2147483000),
+            title: params.callerName,
+            body: 'Incoming Havyn Audio Call...',
+            channelId: CALL_CHANNEL_ID,
+            actionTypeId: INCOMING_CALL_ACTION_TYPE,
+            extra: {
+              type: 'call',
+              roomId: params.roomId,
+              senderId: params.callerId,
+              callId: params.callId,
+            },
+            schedule: { at: new Date(Date.now() + 40) },
+            sound: 'default',
           },
-          schedule: { at: new Date(Date.now() + 40) },
-          sound: 'default',
-          smallIcon: 'ic_stat_icon_config_sample',
-        },
-      ],
-    });
-  } catch {
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      try {
-        const n = new Notification(params.callerName, {
-          body: 'Incoming Havyn Audio Call...',
-          tag: `havyn-call-${params.callId}`,
-          requireInteraction: true,
-        });
-        n.onclick = () => {
-          window.focus();
-          params.onOpen?.();
-          n.close();
-        };
-      } catch {
-        // Ignore web notification errors
-      }
+        ],
+      });
+      return;
+    } catch {
+      // Fallback below
+    }
+  }
+
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try {
+      const n = new Notification(params.callerName, {
+        body: 'Incoming Havyn Audio Call...',
+        tag: `havyn-call-${params.callId}`,
+        requireInteraction: true,
+      });
+      n.onclick = () => {
+        window.focus();
+        params.onOpen?.();
+        n.close();
+      };
+    } catch {
+      // Ignore web notification errors
     }
   }
 }

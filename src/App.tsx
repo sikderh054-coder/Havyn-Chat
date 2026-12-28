@@ -598,11 +598,16 @@ export default function App() {
       }
     };
 
-    syncAll();
-    const timer = window.setInterval(syncAll, 3000);
+    let timer = 0;
+    const startTimer = window.setTimeout(() => {
+      if (stopped) return;
+      void syncAll();
+      timer = window.setInterval(syncAll, 3000);
+    }, 800);
     return () => {
       stopped = true;
-      window.clearInterval(timer);
+      window.clearTimeout(startTimer);
+      if (timer) window.clearInterval(timer);
     };
   }, [currentUser, activePartnerId, activeCall, prefsMap, persistUser]);
 
@@ -641,13 +646,14 @@ export default function App() {
           isDemo ? Promise.resolve(undefined) : rtdb.getRoomSettings(activeRoomId).catch(() => undefined),
         ]);
         if (stopped || controller?.signal?.aborted) return;
+        const safeTyping = typing && typeof typing === 'object' ? typing : {};
         if (activePartner.isGroup) {
-          const anyoneTyping = Object.entries(typing).some(
+          const anyoneTyping = Object.entries(safeTyping).some(
             ([uid, st]) => uid !== currentUser.userId && st?.isTyping && Date.now() - (st.timestamp || 0) < 5000
           );
           setIsPartnerTyping(anyoneTyping);
         } else {
-          const t = typing[activePartner.userId];
+          const t = safeTyping[activePartner.userId];
           setIsPartnerTyping(Boolean(t?.isTyping && Date.now() - (t.timestamp || 0) < 5000));
         }
         if (
@@ -708,80 +714,93 @@ export default function App() {
         // Ignore
       }
     };
-    pollRoomLive();
-    const interval = window.setInterval(pollRoomLive, 1500);
+    let interval = 0;
+    const startTimer = window.setTimeout(() => {
+      if (stopped) return;
+      void pollRoomLive();
+      interval = window.setInterval(pollRoomLive, 1500);
+    }, 1000);
     return () => {
       stopped = true;
+      window.clearTimeout(startTimer);
+      if (interval) window.clearInterval(interval);
       try {
         pollLiveAbortRef.current?.abort();
       } catch {
         // ignore
       }
       pollLiveAbortRef.current = null;
-      window.clearInterval(interval);
     };
   }, [currentUser, activeRoomId, activePartner]);
 
-  // Register Capacitor App, Local & Push (FCM) Notifications with inline direct reply
+  // Register Capacitor App, Local & Push (FCM) Notifications (staggered 1800ms after login)
   useEffect(() => {
     if (!currentUser) return;
-    initNotificationSystem({
-      onInlineReply: async (roomId, _senderId, replyText) => {
-        const msg: ChatMessage = {
-          id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          roomId,
-          senderId: currentUser.userId,
-          senderName: currentUser.fullName,
-          type: 'text',
-          text: replyText,
-          timestamp: Date.now(),
-          status: 'sent',
-        };
-        await rtdb.sendMessage(roomId, msg);
-      },
-      onOpenChat: (roomId, senderId) => {
-        const targetId =
-          senderId ||
-          (roomId ? roomId.split('__').find((id) => id && id !== currentUser.userId) || '' : '');
-        setActiveTab('chats');
-        if (targetId) setActivePartnerId(targetId);
-      },
-      onOpenCall: async (roomId) => {
-        try {
-          const latest = await rtdb.getCall(roomId);
-          if (latest && latest.status === 'ringing') {
-            setActiveTab('chats');
-            setActivePartnerId(latest.callerId);
-            setActiveCall({ call: latest, role: 'callee' });
+    const timer = window.setTimeout(() => {
+      initNotificationSystem({
+        onInlineReply: async (roomId, _senderId, replyText) => {
+          const msg: ChatMessage = {
+            id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            roomId,
+            senderId: currentUser.userId,
+            senderName: currentUser.fullName,
+            type: 'text',
+            text: replyText,
+            timestamp: Date.now(),
+            status: 'sent',
+          };
+          await rtdb.sendMessage(roomId, msg);
+        },
+        onOpenChat: (roomId, senderId) => {
+          const targetId =
+            senderId ||
+            (roomId ? roomId.split('__').find((id) => id && id !== currentUser.userId) || '' : '');
+          setActiveTab('chats');
+          if (targetId) setActivePartnerId(targetId);
+        },
+        onOpenCall: async (roomId) => {
+          try {
+            const latest = await rtdb.getCall(roomId);
+            if (latest && latest.status === 'ringing') {
+              setActiveTab('chats');
+              setActivePartnerId(latest.callerId);
+              setActiveCall({ call: latest, role: 'callee' });
+            }
+          } catch {
+            // ignore
           }
-        } catch {
-          // ignore
-        }
-      },
-      onFcmToken: async (token) => {
-        await rtdb.saveFcmToken(currentUser.userId, token);
-      },
-      getActiveRoomId: () => activeRoomId,
-    });
+        },
+        onFcmToken: async (token) => {
+          await rtdb.saveFcmToken(currentUser.userId, token);
+        },
+        getActiveRoomId: () => activeRoomId,
+      }).catch(() => {});
+    }, 1800);
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [currentUser, activeRoomId]);
 
-  // Sync active user to Havyn Store Admin Panel registry immediately & every 15s
+  // Sync active user to Havyn Store Admin Panel registry (staggered 1400ms after mount, then every 15s)
   useEffect(() => {
     if (!currentUser) return;
     const syncRegistry = () => {
       rtdb.saveAdminRegistryUser(currentUser, 'online').catch(() => {});
     };
-    syncRegistry();
-    const interval = window.setInterval(syncRegistry, 15_000);
+    let interval = 0;
+    const startTimer = window.setTimeout(() => {
+      syncRegistry();
+      interval = window.setInterval(syncRegistry, 15_000);
+    }, 1400);
     return () => {
-      window.clearInterval(interval);
+      window.clearTimeout(startTimer);
+      if (interval) window.clearInterval(interval);
     };
   }, [currentUser]);
 
   const handleAuthenticated = async (user: ChatUser) => {
     persistUser(user);
     setChatsMap((prev) => ({ ...getSeedMessagesForUser(user.userId), ...prev }));
-    await requestNotificationPermissions();
     rtdb.saveAdminRegistryUser(user, 'online').catch(() => {});
     rtdb
       .heartbeatLiveUser({
@@ -791,6 +810,9 @@ export default function App() {
         status: 'online',
       })
       .catch(() => {});
+    window.setTimeout(() => {
+      requestNotificationPermissions().catch(() => {});
+    }, 2000);
   };
 
   const handleSignOut = () => {

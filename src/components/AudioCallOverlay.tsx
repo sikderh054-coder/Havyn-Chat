@@ -329,8 +329,8 @@ export function AudioCallOverlay({ call, currentUser, role, onEnd }: AudioCallOv
         transition={{ type: 'spring', stiffness: 380, damping: 30 }}
         className="fixed top-4 left-3 right-3 z-[90] flex justify-center pointer-events-none"
       >
-        <audio ref={remoteAudioRef} autoPlay playsInline />
-        <div className="pointer-events-auto w-full max-w-md rounded-3xl bg-white/95 dark:bg-[#18181B]/95 backdrop-blur-2xl border border-black/[0.08] dark:border-white/10 shadow-[0_16px_50px_rgba(0,0,0,0.28)] px-4 py-3 flex items-center justify-between gap-3">
+        <audio ref={remoteAudioRef} autoPlay playsInline preload="none" />
+        <div className="pointer-events-auto w-full max-w-md rounded-3xl bg-white dark:bg-[#18181B] border border-black/[0.08] dark:border-white/10 shadow-[0_16px_40px_rgba(0,0,0,0.24)] px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Avatar src={peerAvatar} name={peerName} seed={peerId} size="md" showRing />
             <div className="min-w-0">
@@ -375,18 +375,11 @@ export function AudioCallOverlay({ call, currentUser, role, onEnd }: AudioCallOv
       transition={{ duration: 0.25 }}
       className="fixed inset-0 z-[85] flex flex-col items-center justify-between py-16 px-8 overflow-hidden text-white"
     >
-      <audio ref={remoteAudioRef} autoPlay playsInline />
+      <audio ref={remoteAudioRef} autoPlay playsInline preload="none" />
 
-      {/* Full-screen blurred gradient backdrop derived from contact's avatar colors */}
-      <div className={`absolute inset-0 bg-gradient-to-br ${backdropGradient} opacity-90 -z-20`} />
-      {peerAvatar && (
-        <img
-          src={peerAvatar}
-          alt=""
-          className="absolute inset-0 w-full h-full object-cover scale-125 opacity-45 blur-3xl -z-10"
-        />
-      )}
-      <div className="absolute inset-0 bg-black/45 backdrop-blur-3xl -z-10" />
+      {/* Full-screen gradient backdrop derived from contact's avatar colors */}
+      <div className={`absolute inset-0 bg-gradient-to-br ${backdropGradient} opacity-95 -z-20`} />
+      <div className="absolute inset-0 bg-black/45 -z-10" />
 
       {/* Top Subtle Label */}
       <div className="text-center">
@@ -429,7 +422,7 @@ export function AudioCallOverlay({ call, currentUser, role, onEnd }: AudioCallOv
       </div>
 
       {/* Full-Width Bottom Floating Dock */}
-      <div className="fixed bottom-6 left-4 right-4 h-16 rounded-full bg-black/50 backdrop-blur-2xl border border-white/15 shadow-2xl flex items-center justify-around px-6 max-w-md mx-auto">
+      <div className="fixed bottom-6 left-4 right-4 h-16 rounded-full bg-black/75 border border-white/15 shadow-2xl flex items-center justify-around px-6 max-w-md mx-auto">
         <button
           type="button"
           onClick={toggleMute}

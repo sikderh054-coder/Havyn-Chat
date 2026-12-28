@@ -207,7 +207,8 @@ export function ChatRoom({
   const [deletedForMeIds, setDeletedForMeIds] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem(`havyn_deleted_for_me_${roomId}`);
-      return raw ? (JSON.parse(raw) as string[]) : [];
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? (parsed as string[]) : [];
     } catch {
       return [];
     }
@@ -905,6 +906,7 @@ export function ChatRoom({
       return;
     }
     const audio = voicePreviewAudioRef.current || new Audio(pendingVoiceNote.dataUrl);
+    audio.preload = 'none';
     if (audio.src !== pendingVoiceNote.dataUrl) {
       audio.src = pendingVoiceNote.dataUrl;
     }
@@ -1548,7 +1550,7 @@ export function ChatRoom({
           type="button"
           onClick={onBack}
           aria-label="Back to chats"
-          className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-md active:scale-90 transition-all cursor-pointer shrink-0 ${
+          className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-all cursor-pointer shrink-0 ${
             isImmersiveDark
               ? 'bg-black/25 hover:bg-black/40 text-white border border-white/15'
               : 'bg-white/70 dark:bg-black/30 hover:bg-white dark:hover:bg-white/15 text-[#0F172A] dark:text-white border border-black/[0.06] dark:border-white/15 shadow-sm'
@@ -1580,7 +1582,7 @@ export function ChatRoom({
           </div>
 
           <div
-            className={`px-4 py-1.5 pt-2.5 rounded-2xl backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.18)] border text-center max-w-full ${
+            className={`px-4 py-1.5 pt-2.5 rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.18)] border text-center max-w-full ${
               isImmersiveDark
                 ? 'bg-white/15 dark:bg-black/25 border-white/15 text-white'
                 : 'bg-white/75 dark:bg-black/35 border-white/60 dark:border-white/15 text-[#0F172A] dark:text-white'
@@ -1630,7 +1632,7 @@ export function ChatRoom({
               type="button"
               onClick={onStartAudioCall}
               aria-label="Start audio call"
-              className={`w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-md active:scale-90 transition-all cursor-pointer ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-all cursor-pointer ${
                 isImmersiveDark
                   ? 'bg-black/25 hover:bg-black/40 text-white border border-white/15'
                   : 'bg-white/70 dark:bg-black/30 hover:bg-white dark:hover:bg-white/15 text-[#0F172A] dark:text-white border border-black/[0.06] dark:border-white/15 shadow-sm'
@@ -1644,7 +1646,7 @@ export function ChatRoom({
             type="button"
             onClick={() => setShowMoreMenu((v) => !v)}
             aria-label="Chat options"
-            className={`w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-md active:scale-90 transition-all cursor-pointer ${
+            className={`w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-all cursor-pointer ${
               isImmersiveDark
                 ? 'bg-black/25 hover:bg-black/40 text-white border border-white/15'
                 : 'bg-white/70 dark:bg-black/30 hover:bg-white dark:hover:bg-white/15 text-[#0F172A] dark:text-white border border-black/[0.06] dark:border-white/15 shadow-sm'
@@ -1792,7 +1794,7 @@ export function ChatRoom({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            className="relative z-25 px-3 py-1.5 bg-[#FFFFFF]/85 dark:bg-[#141519]/85 backdrop-blur-md border-b border-black/[0.05] dark:border-white/[0.06] flex items-center justify-between gap-2 shrink-0"
+            className="relative z-25 px-3 py-1.5 bg-[#FFFFFF]/85 dark:bg-[#141519]/85 border-b border-black/[0.05] dark:border-white/[0.06] flex items-center justify-between gap-2 shrink-0"
           >
             <button
               type="button"
@@ -1828,7 +1830,7 @@ export function ChatRoom({
       {/* Hidden synced audio element for Live Shared Music (full-length tracks + Queue Auto-Next) */}
       <audio
         ref={liveAudioRef}
-        preload="auto"
+        preload="none"
         onLoadedMetadata={(e) => {
           const el = e.currentTarget;
           const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : liveMusic?.duration || 0;
@@ -2563,7 +2565,7 @@ export function ChatRoom({
                           <span className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-5 bg-white/25" />
                           <span className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-5 bg-white/25" />
                           <div className="relative z-10 flex flex-col items-center gap-1.5">
-                            <span className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center shadow-inner animate-bounce">
+                            <span className="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center shadow-inner animate-bounce">
                               <Gift className="w-6 h-6 text-white" strokeWidth={2.2} />
                             </span>
                             <span className="text-[13.5px] font-bold tracking-tight drop-shadow-sm">
@@ -2691,7 +2693,7 @@ export function ChatRoom({
                                 title="Forward photo"
                                 className={`absolute bottom-2 ${
                                   isMe ? 'left-2' : 'right-2'
-                                } w-7 h-7 rounded-full bg-black/55 hover:bg-black/75 text-white backdrop-blur-sm flex items-center justify-center cursor-pointer active:scale-90 transition-transform`}
+                                } w-7 h-7 rounded-full bg-black/55 hover:bg-black/75 text-white flex items-center justify-center cursor-pointer active:scale-90 transition-transform`}
                               >
                                 <Forward className="w-3.5 h-3.5" />
                               </button>
@@ -3226,7 +3228,7 @@ export function ChatRoom({
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="relative z-20 mx-3 mb-2 p-3 rounded-2xl bg-white/95 dark:bg-[#181A20]/95 backdrop-blur-2xl border border-slate-200/80 dark:border-white/15 shadow-lg"
+            className="relative z-20 mx-3 mb-2 p-3 rounded-2xl bg-white/95 dark:bg-[#181A20]/95 border border-slate-200/80 dark:border-white/15 shadow-lg"
           >
             <div className="flex items-start justify-between gap-2 mb-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -3591,7 +3593,7 @@ export function ChatRoom({
 
             {/* Exact Instagram Direct Floating Pill Input Bar */}
             <div
-              className={`flex items-center gap-1.5 h-11 pl-1.5 pr-1.5 rounded-full backdrop-blur-xl border shadow-lg transition-all duration-150 ${
+              className={`flex items-center gap-1.5 h-11 pl-1.5 pr-1.5 rounded-full border shadow-lg transition-all duration-150 ${
                 isImmersiveDark
                   ? 'bg-black/35 dark:bg-black/45 border-white/15 text-white'
                   : 'bg-white/85 dark:bg-black/45 border-black/[0.08] dark:border-white/15 text-neutral-950 dark:text-white'
@@ -3822,7 +3824,7 @@ export function ChatRoom({
               onClick={(e) => {
                 if (e.target === e.currentTarget) setActionMsgId(null);
               }}
-              className="fixed inset-0 z-[75] backdrop-blur-md bg-black/45 flex flex-col justify-center px-4 py-8 overflow-y-auto"
+              className="fixed inset-0 z-[75] bg-black/45 flex flex-col justify-center px-4 py-8 overflow-y-auto"
             >
               <div
                 onPointerDown={(e) => {
@@ -4101,7 +4103,7 @@ export function ChatRoom({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setReactionPickerMsgId(null)}
-            className="fixed inset-0 z-[78] bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center"
+            className="fixed inset-0 z-[78] bg-black/55 flex items-end sm:items-center justify-center"
           >
             <motion.div
               initial={{ y: 40, opacity: 0 }}
@@ -4157,7 +4159,7 @@ export function ChatRoom({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setActionMoreMsgId(null)}
-              className="fixed inset-0 z-[78] bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center"
+              className="fixed inset-0 z-[78] bg-black/55 flex items-end sm:items-center justify-center"
             >
               <motion.div
                 initial={{ y: 40, opacity: 0 }}
@@ -4288,7 +4290,7 @@ export function ChatRoom({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowGallery(false)}
-            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6"
+            className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-6"
           >
             <motion.div
               initial={{ y: 40, opacity: 0 }}
@@ -4557,7 +4559,7 @@ export function ChatRoom({
             className="fixed inset-0 z-[80] bg-black flex flex-col items-center justify-center p-4 select-none"
           >
             <div className="absolute top-safe left-4 right-4 flex items-center justify-between pt-3">
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/15 backdrop-blur-md text-white text-xs font-semibold">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/15 text-white text-xs font-semibold">
                 <span className="w-4 h-4 rounded-full border border-dashed border-white flex items-center justify-center text-[9.5px] font-mono-tabular">
                   1
                 </span>
@@ -4589,7 +4591,7 @@ export function ChatRoom({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setPendingPhoto(null)}
-            className="fixed inset-0 z-[78] bg-black/85 backdrop-blur-md flex flex-col items-center justify-center p-4"
+            className="fixed inset-0 z-[78] bg-black/85 flex flex-col items-center justify-center p-4"
           >
             <motion.div
               initial={{ scale: 0.94, opacity: 0 }}
@@ -4670,7 +4672,7 @@ export function ChatRoom({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowCustomize(false)}
-            className="fixed inset-0 z-[76] bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center"
+            className="fixed inset-0 z-[76] bg-black/55 flex items-end sm:items-center justify-center"
           >
             <motion.div
               initial={{ y: 40, opacity: 0 }}
@@ -4769,7 +4771,7 @@ export function ChatRoom({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowPollCreator(false)}
-            className="fixed inset-0 z-[76] bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center"
+            className="fixed inset-0 z-[76] bg-black/55 flex items-end sm:items-center justify-center"
           >
             <motion.div
               initial={{ y: 40, opacity: 0 }}
@@ -4905,7 +4907,7 @@ export function ChatRoom({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowSecretComposer(false)}
-            className="fixed inset-0 z-[78] bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center"
+            className="fixed inset-0 z-[78] bg-black/55 flex items-end sm:items-center justify-center"
           >
             <motion.div
               initial={{ y: 40, opacity: 0 }}
@@ -4988,7 +4990,7 @@ export function ChatRoom({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setSecretUnlockMsg(null)}
-            className="fixed inset-0 z-[79] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center"
+            className="fixed inset-0 z-[79] bg-black/60 flex items-end sm:items-center justify-center"
           >
             <motion.div
               initial={{ scale: 0.94, opacity: 0, y: 16 }}
@@ -5071,7 +5073,7 @@ export function ChatRoom({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setForwardingMsg(null)}
-            className="fixed inset-0 z-[78] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center"
+            className="fixed inset-0 z-[78] bg-black/60 flex items-end sm:items-center justify-center"
           >
             <motion.div
               initial={{ y: '100%' }}
