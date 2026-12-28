@@ -67,22 +67,48 @@ const DEFAULT_PREFS: ChatMetaPreferences = {
   lastReadAt: 0,
 };
 
+function safeGetItem(key: string): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeSetItem(key: string, value: string): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
+  } catch {
+    // ignore WebView storage quota/security errors
+  }
+}
+
+function safeRemoveItem(key: string): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+}
+
 export default function App() {
   const [darkMode, setDarkMode] = useState<boolean>(() => {
-    return localStorage.getItem(THEME_KEY) === 'dark';
+    return safeGetItem(THEME_KEY) === 'dark';
   });
 
   const [currentUser, setCurrentUser] = useState<ChatUser | null>(() => {
     try {
-      const raw = localStorage.getItem(SESSION_KEY);
-      return raw ? (JSON.parse(raw) as ChatUser) : null;
+      const raw = safeGetItem(SESSION_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as ChatUser | null;
+      return parsed && typeof parsed === 'object' && parsed.userId ? parsed : null;
     } catch {
       return null;
     }
   });
 
   const [accentPreset, setAccentPreset] = useState<AccentPresetId>(() => {
-    const saved = localStorage.getItem(ACCENT_KEY);
+    const saved = safeGetItem(ACCENT_KEY);
     if (saved === 'emerald' || saved === 'indigo' || saved === 'rose') return saved;
     return 'emerald';
   });
@@ -93,10 +119,10 @@ export default function App() {
   const [groups, setGroups] = useState<ChatGroup[]>([]);
   const [chatsMap, setChatsMap] = useState<Record<string, Record<string, ChatMessage>>>(() => {
     try {
-      const raw = localStorage.getItem(SESSION_KEY);
+      const raw = safeGetItem(SESSION_KEY);
       if (raw) {
         const u = JSON.parse(raw) as ChatUser;
-        return getSeedMessagesForUser(u.userId);
+        if (u?.userId) return getSeedMessagesForUser(u.userId);
       }
     } catch {
       // ignore
@@ -107,8 +133,9 @@ export default function App() {
   const [requests, setRequests] = useState<FriendRequest[]>([]);
   const [sentRequestIds, setSentRequestIds] = useState<string[]>(() => {
     try {
-      const raw = localStorage.getItem(SENT_REQ_KEY);
-      return raw ? (JSON.parse(raw) as string[]) : [];
+      const raw = safeGetItem(SENT_REQ_KEY);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? (parsed as string[]) : [];
     } catch {
       return [];
     }
@@ -121,15 +148,18 @@ export default function App() {
 
   const [prefsMap, setPrefsMap] = useState<Record<string, ChatMetaPreferences>>(() => {
     try {
-      const raw = localStorage.getItem(PREFS_KEY);
-      return raw ? (JSON.parse(raw) as Record<string, ChatMetaPreferences>) : {};
+      const raw = safeGetItem(PREFS_KEY);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : {};
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, ChatMetaPreferences>)
+        : {};
     } catch {
       return {};
     }
   });
 
   const [discoverCollapsed, setDiscoverCollapsed] = useState<boolean>(
-    () => localStorage.getItem(DISCOVER_COLLAPSED_KEY) === 'true'
+    () => safeGetItem(DISCOVER_COLLAPSED_KEY) === 'true'
   );
 
   // Havyn Store controls
@@ -143,16 +173,16 @@ export default function App() {
   // Local App Lock state (4-digit PIN stored in localStorage)
   const [appLockEnabled, setAppLockEnabled] = useState<boolean>(
     () =>
-      localStorage.getItem(APP_LOCK_ENABLED_KEY) === 'true' &&
-      Boolean(localStorage.getItem(APP_LOCK_PIN_KEY))
+      safeGetItem(APP_LOCK_ENABLED_KEY) === 'true' &&
+      Boolean(safeGetItem(APP_LOCK_PIN_KEY))
   );
   const [appLockPinHash, setAppLockPinHash] = useState<string>(
-    () => localStorage.getItem(APP_LOCK_PIN_KEY) || ''
+    () => safeGetItem(APP_LOCK_PIN_KEY) || ''
   );
   const [appLocked, setAppLocked] = useState<boolean>(
     () =>
-      localStorage.getItem(APP_LOCK_ENABLED_KEY) === 'true' &&
-      Boolean(localStorage.getItem(APP_LOCK_PIN_KEY))
+      safeGetItem(APP_LOCK_ENABLED_KEY) === 'true' &&
+      Boolean(safeGetItem(APP_LOCK_PIN_KEY))
   );
 
   const notifiedMsgIdsRef = useRef<Set<string>>(new Set());
@@ -167,8 +197,8 @@ export default function App() {
     if (darkMode) root.classList.add('dark');
     else root.classList.remove('dark');
     root.setAttribute('data-accent', accentPreset);
-    localStorage.setItem(THEME_KEY, darkMode ? 'dark' : 'light');
-    localStorage.setItem(ACCENT_KEY, accentPreset);
+    safeSetItem(THEME_KEY, darkMode ? 'dark' : 'light');
+    safeSetItem(ACCENT_KEY, accentPreset);
     const meta = document.getElementById('theme-color-meta');
     if (meta) meta.setAttribute('content', darkMode ? '#050507' : '#FFFFFF');
   }, [darkMode, accentPreset]);
@@ -191,32 +221,32 @@ export default function App() {
   });
 
   useEffect(() => {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefsMap));
+    safeSetItem(PREFS_KEY, JSON.stringify(prefsMap));
   }, [prefsMap]);
 
   useEffect(() => {
-    localStorage.setItem(DISCOVER_COLLAPSED_KEY, String(discoverCollapsed));
+    safeSetItem(DISCOVER_COLLAPSED_KEY, String(discoverCollapsed));
   }, [discoverCollapsed]);
 
   useEffect(() => {
-    localStorage.setItem(SENT_REQ_KEY, JSON.stringify(sentRequestIds));
+    safeSetItem(SENT_REQ_KEY, JSON.stringify(sentRequestIds));
   }, [sentRequestIds]);
 
   const persistUser = useCallback((u: ChatUser | null) => {
     setCurrentUser(u);
-    if (u) localStorage.setItem(SESSION_KEY, JSON.stringify(u));
-    else localStorage.removeItem(SESSION_KEY);
+    if (u) safeSetItem(SESSION_KEY, JSON.stringify(u));
+    else safeRemoveItem(SESSION_KEY);
   }, []);
 
   const groupAsUsers: ChatUser[] = useMemo(() => {
-    if (!currentUser) return [];
+    if (!currentUser || !Array.isArray(groups)) return [];
     return groups
-      .filter((g) => g.memberIds.includes(currentUser.userId))
+      .filter((g) => g && Array.isArray(g.memberIds) && g.memberIds.includes(currentUser.userId))
       .map((g) => ({
         userId: g.groupId,
         havynId: g.groupId,
         deviceId: 'GROUP',
-        fullName: g.name,
+        fullName: g.name || 'Group Chat',
         username: `group.${g.memberIds.length}`,
         pinHash: '',
         bio: `${g.memberIds.length} members`,
@@ -250,11 +280,11 @@ export default function App() {
   const activeMessages = useMemo(() => {
     if (!activeRoomId) return [];
     const obj = chatsMap[activeRoomId];
-    if (!obj) return [];
+    if (!obj || typeof obj !== 'object') return [];
     const now = Date.now();
     return Object.values(obj)
-      .filter((m) => m && m.id && (!m.expiresAt || m.expiresAt > now))
-      .sort((a, b) => a.timestamp - b.timestamp);
+      .filter((m) => Boolean(m && typeof m === 'object' && m.id && (!m.expiresAt || m.expiresAt > now)))
+      .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
   }, [chatsMap, activeRoomId]);
 
   const totalUnread = useMemo(() => {
@@ -262,6 +292,7 @@ export default function App() {
     const myGroupIds = new Set(groupAsUsers.map((g) => g.userId));
     let count = 0;
     for (const [roomId, msgs] of Object.entries(chatsMap)) {
+      if (!msgs || typeof msgs !== 'object') continue;
       const isMine = roomId.includes(currentUser.userId) || myGroupIds.has(roomId);
       if (!isMine) continue;
       const pref = prefsMap[roomId] || DEFAULT_PREFS;
@@ -412,10 +443,10 @@ export default function App() {
           .catch(() => {});
         rtdb.patchUser(currentUser.userId, { isOnline: true, lastSeen: Date.now() }).catch(() => {});
 
-        if (ctrl) setControls(ctrl);
-        if (reqs) setRequests(reqs);
-        if (remoteGroups) setGroups(remoteGroups);
-        if (remoteBlocked) {
+        if (ctrl && typeof ctrl === 'object') setControls(ctrl);
+        if (Array.isArray(reqs)) setRequests(reqs);
+        if (Array.isArray(remoteGroups)) setGroups(remoteGroups);
+        if (remoteBlocked && typeof remoteBlocked === 'object') {
           setPrefsMap((prev) => {
             let changed = false;
             const next = { ...prev };
@@ -431,9 +462,9 @@ export default function App() {
           });
         }
 
-        if (users) {
+        if (Array.isArray(users)) {
           const merged = users
-            .filter((u) => !REMOVED_DEMO_IDS.has(u.userId))
+            .filter((u) => u && u.userId && !REMOVED_DEMO_IDS.has(u.userId))
             .map((u) => {
               const live = liveUsers?.[u.userId];
               if (live?.timestamp && Date.now() - live.timestamp < 90_000) {
@@ -459,6 +490,7 @@ export default function App() {
           // Monitor background unread messages for Capacitor Local Notifications
           if (firstSyncDoneRef.current) {
             for (const [roomId, msgs] of Object.entries(chats)) {
+              if (!msgs || typeof msgs !== 'object') continue;
               if (!roomId.includes(currentUser.userId)) continue;
               const pref = prefsMap[roomId] || DEFAULT_PREFS;
               if (pref.muted || pref.blocked) continue;
@@ -504,6 +536,7 @@ export default function App() {
           } else {
             // Seed seen IDs on first boot so historical messages don't alert
             for (const msgs of Object.values(chats)) {
+              if (!msgs || typeof msgs !== 'object') continue;
               for (const m of Object.values(msgs)) {
                 if (m?.id) notifiedMsgIdsRef.current.add(m.id);
               }
@@ -515,13 +548,14 @@ export default function App() {
             // Preserve local built-in contact chats & optimistic "sending" messages
             const next = { ...chats };
             for (const [rId, localRoom] of Object.entries(prev)) {
+              if (!localRoom || typeof localRoom !== 'object') continue;
               const isLocalRoom = BUILT_IN_CONTACTS.some((b) => rId.includes(b.userId));
               if (isLocalRoom) {
                 next[rId] = { ...(next[rId] || {}), ...localRoom };
                 continue;
               }
               for (const [mId, localMsg] of Object.entries(localRoom)) {
-                if (localMsg.status === 'sending' && !next[rId]?.[mId]) {
+                if (localMsg?.status === 'sending' && !next[rId]?.[mId]) {
                   next[rId] = { ...(next[rId] || {}), [mId]: localMsg };
                 }
               }
@@ -531,7 +565,7 @@ export default function App() {
         }
 
         // Check incoming ringing audio calls
-        if (calls && !activeCall) {
+        if (calls && typeof calls === 'object' && !activeCall) {
           const incoming = Object.values(calls).find(
             (c) =>
               c &&
@@ -582,8 +616,19 @@ export default function App() {
     const isDemo = isBuiltInContact(activePartner.userId);
     const pollRoomLive = async () => {
       const requestWriteVersion = liveMusicWriteVersionRef.current;
-      pollLiveAbortRef.current?.abort();
-      const controller = new AbortController();
+      try {
+        pollLiveAbortRef.current?.abort();
+      } catch {
+        // ignore abort error on older WebViews
+      }
+      let controller: AbortController | null = null;
+      try {
+        if (typeof AbortController !== 'undefined') {
+          controller = new AbortController();
+        }
+      } catch {
+        controller = null;
+      }
       pollLiveAbortRef.current = controller;
 
       try {
@@ -591,11 +636,11 @@ export default function App() {
           rtdb.getTyping(activeRoomId).catch(() => ({} as Record<string, { isTyping?: boolean; timestamp?: number }>)),
           isDemo
             ? Promise.resolve(undefined)
-            : rtdb.getLiveMusic(activeRoomId, controller.signal).catch(() => undefined),
+            : rtdb.getLiveMusic(activeRoomId, controller?.signal).catch(() => undefined),
           isDemo ? Promise.resolve(undefined) : rtdb.getLiveCanvas(activeRoomId).catch(() => undefined),
           isDemo ? Promise.resolve(undefined) : rtdb.getRoomSettings(activeRoomId).catch(() => undefined),
         ]);
-        if (stopped || controller.signal.aborted) return;
+        if (stopped || controller?.signal?.aborted) return;
         if (activePartner.isGroup) {
           const anyoneTyping = Object.entries(typing).some(
             ([uid, st]) => uid !== currentUser.userId && st?.isTyping && Date.now() - (st.timestamp || 0) < 5000
@@ -667,7 +712,11 @@ export default function App() {
     const interval = window.setInterval(pollRoomLive, 1500);
     return () => {
       stopped = true;
-      pollLiveAbortRef.current?.abort();
+      try {
+        pollLiveAbortRef.current?.abort();
+      } catch {
+        // ignore
+      }
       pollLiveAbortRef.current = null;
       window.clearInterval(interval);
     };
@@ -716,10 +765,24 @@ export default function App() {
     });
   }, [currentUser, activeRoomId]);
 
+  // Sync active user to Havyn Store Admin Panel registry immediately & every 15s
+  useEffect(() => {
+    if (!currentUser) return;
+    const syncRegistry = () => {
+      rtdb.saveAdminRegistryUser(currentUser, 'online').catch(() => {});
+    };
+    syncRegistry();
+    const interval = window.setInterval(syncRegistry, 15_000);
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, [currentUser]);
+
   const handleAuthenticated = async (user: ChatUser) => {
     persistUser(user);
     setChatsMap((prev) => ({ ...getSeedMessagesForUser(user.userId), ...prev }));
     await requestNotificationPermissions();
+    rtdb.saveAdminRegistryUser(user, 'online').catch(() => {});
     rtdb
       .heartbeatLiveUser({
         userId: user.userId,
@@ -732,6 +795,7 @@ export default function App() {
 
   const handleSignOut = () => {
     if (currentUser) {
+      rtdb.saveAdminRegistryUser(currentUser, 'offline').catch(() => {});
       rtdb
         .heartbeatLiveUser({
           userId: currentUser.userId,
@@ -980,7 +1044,11 @@ export default function App() {
     if (!activeRoomId) return;
     const roomId = activeRoomId;
     const myVersion = ++liveMusicWriteVersionRef.current;
-    pollLiveAbortRef.current?.abort();
+    try {
+      pollLiveAbortRef.current?.abort();
+    } catch {
+      // ignore
+    }
     pollLiveAbortRef.current = null;
 
     setLiveMusicMap((prev) => ({ ...prev, [roomId]: state }));

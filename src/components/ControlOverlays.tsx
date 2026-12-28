@@ -1,6 +1,11 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldAlert, Wrench, Download, X, Ban, Megaphone } from 'lucide-react';
-import { APP_VERSION, type ControlPopup, type HavynControls } from '../types';
+import {
+  APP_VERSION,
+  type ControlPopup,
+  type HavynControls,
+  type NoticeBannerPayload,
+} from '../types';
 
 interface ControlOverlaysProps {
   controls: HavynControls | null;
@@ -17,7 +22,7 @@ function getBanInfo(
   userId?: string,
   deviceId?: string
 ): { banned: boolean; reason?: string } {
-  if (!controls) return { banned: false };
+  if (!controls || typeof controls !== 'object') return { banned: false };
   const extractReason = (entry: unknown): string | undefined => {
     if (typeof entry === 'string' && entry.trim() && entry !== 'true') {
       return entry.trim();
@@ -30,20 +35,25 @@ function getBanInfo(
     return undefined;
   };
 
+  const defaultReason = typeof controls.banReason === 'string' ? controls.banReason : undefined;
+
   const check = (val: string): { banned: boolean; reason?: string } => {
     if (!val) return { banned: false };
-    if (controls.bannedUsers?.includes(val) || controls.bannedDevices?.includes(val)) {
-      return { banned: true, reason: controls.banReason };
+    if (
+      (Array.isArray(controls.bannedUsers) && controls.bannedUsers.includes(val)) ||
+      (Array.isArray(controls.bannedDevices) && controls.bannedDevices.includes(val))
+    ) {
+      return { banned: true, reason: defaultReason };
     }
     if (Array.isArray(controls.bans) && controls.bans.includes(val)) {
-      return { banned: true, reason: controls.banReason };
+      return { banned: true, reason: defaultReason };
     }
     if (controls.bans && typeof controls.bans === 'object' && !Array.isArray(controls.bans)) {
       const entry = (controls.bans as Record<string, unknown>)[val];
       if (entry) {
         return {
           banned: true,
-          reason: extractReason(entry) || controls.banReason,
+          reason: extractReason(entry) || defaultReason,
         };
       }
     }
@@ -63,36 +73,58 @@ function findTargetedPopup(
   deviceId?: string,
   dismissedIds: string[] = []
 ): ControlPopup | null {
-  if (!controls) return null;
+  if (!controls || typeof controls !== 'object') return null;
   const candidates: ControlPopup[] = [];
-  if (controls.popup) candidates.push(controls.popup);
-  if (Array.isArray(controls.popups)) candidates.push(...controls.popups);
-  else if (controls.popups && typeof controls.popups === 'object') {
+  if (controls.popup && typeof controls.popup === 'object') candidates.push(controls.popup);
+  if (Array.isArray(controls.popups)) {
+    for (const item of controls.popups) {
+      if (item && typeof item === 'object') candidates.push(item);
+    }
+  } else if (controls.popups && typeof controls.popups === 'object') {
     for (const [id, p] of Object.entries(controls.popups)) {
       if (p && typeof p === 'object') candidates.push({ id, ...p });
     }
   }
   for (const p of candidates) {
-    if (p.enabled === false) continue;
-    const pid = p.id || `${p.title}-${p.message}`;
+    if (!p || p.enabled === false) continue;
+    const title = typeof p.title === 'string' ? p.title : '';
+    const message = typeof p.message === 'string' ? p.message : '';
+    const pid = (typeof p.id === 'string' && p.id) || `${title}-${message}`;
     if (dismissedIds.includes(pid)) continue;
     const matchesTarget =
       (!p.targetUserId && !p.targetDeviceId) ||
       (userId && p.targetUserId === userId) ||
       (deviceId && p.targetDeviceId === deviceId);
-    if (matchesTarget && (p.title || p.message)) {
-      return { ...p, id: pid };
+    if (matchesTarget && (title || message)) {
+      return { ...p, id: pid, title, message };
     }
   }
   return null;
 }
 
-export function NoticeBanner({ message }: { message?: string }) {
-  if (!message || !message.trim()) return null;
+export function resolveNoticeBannerText(message?: NoticeBannerPayload | null): string {
+  if (!message) return '';
+  if (typeof message === 'string') return message.trim();
+  if (typeof message === 'object') {
+    if (message.enabled === false) return '';
+    const candidate =
+      typeof message.text === 'string'
+        ? message.text
+        : typeof message.message === 'string'
+          ? message.message
+          : '';
+    return candidate.trim();
+  }
+  return '';
+}
+
+export function NoticeBanner({ message }: { message?: NoticeBannerPayload | null }) {
+  const text = resolveNoticeBannerText(message);
+  if (!text) return null;
   return (
     <div className="w-full px-4 py-2 bg-[#007AFF] text-white text-xs font-medium flex items-center justify-center gap-2 shrink-0">
       <Megaphone className="w-3.5 h-3.5 shrink-0" />
-      <span className="truncate">{message}</span>
+      <span className="truncate">{text}</span>
     </div>
   );
 }

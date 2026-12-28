@@ -1,23 +1,73 @@
+import { Capacitor } from '@capacitor/core';
 import type { NoteMusicTrack } from '../types';
 
 const BYOK_KEY_STORAGE = 'havyn_ai_byok_key';
 
-export function getStoredAiKey(): string {
+export function isStandaloneApk(): boolean {
   try {
-    return (localStorage.getItem(BYOK_KEY_STORAGE) || '').trim();
+    if (typeof Capacitor !== 'undefined' && typeof Capacitor.isNativePlatform === 'function') {
+      if (Capacitor.isNativePlatform()) return true;
+    }
+  } catch {
+    // ignore Capacitor bridge errors
+  }
+  try {
+    if (typeof window !== 'undefined' && window.location) {
+      const proto = window.location.protocol;
+      if (proto === 'capacitor:' || proto === 'file:') return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
+function getEnvGeminiKey(): string {
+  try {
+    const env = (import.meta as { env?: Record<string, string | undefined> })?.env;
+    return (env?.VITE_GEMINI_API_KEY || '').trim();
   } catch {
     return '';
   }
 }
 
+export function getStoredAiKey(): string {
+  try {
+    return (typeof localStorage !== 'undefined' ? localStorage.getItem(BYOK_KEY_STORAGE) || '' : '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function getEffectiveAiKey(): string {
+  return getStoredAiKey() || getEnvGeminiKey();
+}
+
 export function saveStoredAiKey(key: string): void {
   try {
+    if (typeof localStorage === 'undefined') return;
     const clean = key.trim();
     if (clean) localStorage.setItem(BYOK_KEY_STORAGE, clean);
     else localStorage.removeItem(BYOK_KEY_STORAGE);
   } catch {
     // ignore storage errors
   }
+}
+
+function createTimeoutSignal(ms: number): AbortSignal | undefined {
+  try {
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      return AbortSignal.timeout(ms);
+    }
+    if (typeof AbortController !== 'undefined') {
+      const controller = new AbortController();
+      window.setTimeout(() => controller.abort(), ms);
+      return controller.signal;
+    }
+  } catch {
+    // fallback if WebView lacks AbortController
+  }
+  return undefined;
 }
 
 export interface HavynAiRequestPayload {
@@ -43,41 +93,53 @@ export function triggerHaptic(pattern: number | number[] = 10): void {
 
 /**
  * APK-safe Havyn AI caller:
- * 1) Tries Express proxy (/api/havyn-ai) first.
- * 2) If unreachable (e.g., compiled static Android APK), falls back to calling
- *    Google's REST API directly using the user's locally saved BYOK key.
+ * 1) In web dev/server mode, tries Express proxy (/api/havyn-ai) first.
+ * 2) In standalone Capacitor Android APK (or when proxy unavailable), calls Google's official
+ *    REST endpoint directly using the user's locally saved BYOK key (or VITE_GEMINI_API_KEY fallback).
  */
 export async function callHavynAi(payload: HavynAiRequestPayload): Promise<string> {
-  // 1. Try server-side proxy first
-  try {
-    const res = await fetch('/api/havyn-ai', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { reply?: string };
-      if (data?.reply) return String(data.reply).trim();
-    } else if (res.status !== 404 && res.status !== 502 && res.status !== 503 && res.status !== 405) {
-      // Surface explicit validation errors if no BYOK key exists
-      const byok = getStoredAiKey();
-      if (!byok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || 'Havyn AI request failed.');
+  // 1. Try server-side proxy ONLY when not running inside standalone APK
+  if (!isStandaloneApk()) {
+    try {
+      const res = await fetch('/api/havyn-ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: createTimeoutSignal(12000),
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = (await res.json()) as { reply?: string };
+        if (data?.reply) return String(data.reply).trim();
+      } else if (
+        contentType.includes('application/json') &&
+        res.status !== 404 &&
+        res.status !== 502 &&
+        res.status !== 503 &&
+        res.status !== 405
+      ) {
+        const effective = getEffectiveAiKey();
+        if (!effective) {
+          const errData = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(errData.error || 'Havyn AI request failed.');
+        }
       }
-    }
-  } catch (err) {
-    // Network error or static APK build — continue to BYOK direct fallback
-    if (err instanceof Error && /Havyn AI request failed/i.test(err.message) && !getStoredAiKey()) {
-      throw err;
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        /Havyn AI request failed/i.test(err.message) &&
+        !getEffectiveAiKey()
+      ) {
+        throw err;
+      }
     }
   }
 
-  // 2. Direct client-side BYOK fallback for standalone Android APK builds
-  const apiKey = getStoredAiKey();
+  // 2. Direct client-side REST call for standalone Android APK & fallback mode
+  const apiKey = getEffectiveAiKey();
   if (!apiKey) {
     throw new Error(
-      'Havyn AI server is unavailable here. Add your AI Access Key in Menu → AI Access Key to enable direct replies.'
+      'Add your Gemini API Key in Menu → AI Access Key to enable Havyn AI replies on standalone APK.'
     );
   }
 
@@ -151,23 +213,26 @@ export async function searchMusicApkSafe(
   if (!clean) return [];
   const mode = options?.mode === 'note' ? 'note' : 'live';
 
-  // 1. Express proxy first (if running behind Node server)
-  try {
-    const res = await fetch(
-      `/api/music-search?q=${encodeURIComponent(clean)}&mode=${encodeURIComponent(mode)}`,
-      { signal: AbortSignal.timeout(5500) }
-    );
-    if (res.ok) {
-      const data = (await res.json()) as { tracks?: NoteMusicTrack[] };
-      const list = (data.tracks || []).filter((t) => Boolean(t.audioUrl || t.previewUrl));
-      if (mode === 'live') {
-        const fullOnly = list.filter((t) => t.isFullTrack && (t.duration || 0) > 60);
-        if (fullOnly.length > 0) return fullOnly;
+  // 1. Express proxy first ONLY when not inside standalone APK
+  if (!isStandaloneApk()) {
+    try {
+      const res = await fetch(
+        `/api/music-search?q=${encodeURIComponent(clean)}&mode=${encodeURIComponent(mode)}`,
+        { signal: createTimeoutSignal(5500) }
+      );
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = (await res.json()) as { tracks?: NoteMusicTrack[] };
+        const list = (data.tracks || []).filter((t) => Boolean(t.audioUrl || t.previewUrl));
+        if (mode === 'live') {
+          const fullOnly = list.filter((t) => t.isFullTrack && (t.duration || 0) > 60);
+          if (fullOnly.length > 0) return fullOnly;
+        }
+        if (list.length > 0) return list;
       }
-      if (list.length > 0) return list;
+    } catch {
+      // Standalone APK or proxy offline -> use direct CORS-friendly providers
     }
-  } catch {
-    // Standalone APK or proxy offline -> use direct CORS-friendly providers
   }
 
   const collected: NoteMusicTrack[] = [];
@@ -177,7 +242,7 @@ export async function searchMusicApkSafe(
   try {
     const audiusRes = await fetch(
       `https://api.audius.co/v1/tracks/search?query=${encodeURIComponent(clean)}&app_name=HavynChat&limit=10`,
-      { signal: AbortSignal.timeout(4500) }
+      { signal: createTimeoutSignal(4500) }
     );
     if (audiusRes.ok) {
       const audiusJson = (await audiusRes.json()) as {
@@ -233,7 +298,7 @@ export async function searchMusicApkSafe(
       try {
         const res = await fetch(
           `${host}/search?q=${encodeURIComponent(clean)}&filter=music_songs`,
-          { signal: AbortSignal.timeout(3500) }
+          { signal: createTimeoutSignal(3500) }
         );
         if (!res.ok) continue;
         const json = (await res.json()) as {
@@ -252,7 +317,7 @@ export async function searchMusicApkSafe(
           items.map(async (it) => {
             const vid = String(it.url).replace('/watch?v=', '').replace(/^.*\?v=/, '');
             const sr = await fetch(`${host}/streams/${encodeURIComponent(vid)}`, {
-              signal: AbortSignal.timeout(3500),
+              signal: createTimeoutSignal(3500),
             });
             if (!sr.ok) return null;
             const sj = (await sr.json()) as {
@@ -315,7 +380,7 @@ export async function searchMusicApkSafe(
       try {
         const res = await fetch(
           `${host}/api/v1/search?q=${encodeURIComponent(clean)}&type=video`,
-          { signal: AbortSignal.timeout(3500) }
+          { signal: createTimeoutSignal(3500) }
         );
         if (!res.ok) continue;
         const items = (await res.json()) as Array<{
@@ -331,7 +396,7 @@ export async function searchMusicApkSafe(
         const resolved = await Promise.allSettled(
           candidates.map(async (it) => {
             const vr = await fetch(`${host}/api/v1/videos/${encodeURIComponent(it.videoId!)}`, {
-              signal: AbortSignal.timeout(3500),
+              signal: createTimeoutSignal(3500),
             });
             if (!vr.ok) return null;
             const vj = (await vr.json()) as {
@@ -392,7 +457,7 @@ export async function searchMusicApkSafe(
 
     for (const endpoint of saavnEndpoints) {
       try {
-        const res = await fetch(endpoint, { signal: AbortSignal.timeout(3500) });
+        const res = await fetch(endpoint, { signal: createTimeoutSignal(3500) });
         if (!res.ok) continue;
         const json = (await res.json()) as {
           data?: {
@@ -469,7 +534,7 @@ export async function searchMusicApkSafe(
   try {
     const itunesRes = await fetch(
       `https://itunes.apple.com/search?term=${encodeURIComponent(clean)}&media=music&limit=10`,
-      { signal: AbortSignal.timeout(4500) }
+      { signal: createTimeoutSignal(4500) }
     );
     if (itunesRes.ok) {
       const itunesData = (await itunesRes.json()) as {

@@ -31,9 +31,9 @@ export function DiscoverView({
     ? others.filter((u) => {
         const q = query.trim().toLowerCase().replace(/^@/, '');
         return (
-          u.fullName.toLowerCase().includes(q) ||
-          u.username.toLowerCase().includes(q) ||
-          u.havynId?.toLowerCase().includes(q)
+          (u.fullName || '').toLowerCase().includes(q) ||
+          (u.username || '').toLowerCase().includes(q) ||
+          (u.havynId || '').toLowerCase().includes(q)
         );
       })
     : others;

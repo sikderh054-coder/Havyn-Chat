@@ -32,7 +32,11 @@ async function rtdbRequest<T>(path: string, init?: RequestInit): Promise<T | nul
   }
   const text = await res.text();
   if (!text || text === 'null') return null;
-  return JSON.parse(text) as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
 }
 
 export const rtdb = {
@@ -41,8 +45,17 @@ export const rtdb = {
     const data = await rtdbRequest<Record<string, ChatUser>>('/chat_users.json');
     if (!data || typeof data !== 'object') return [];
     return Object.entries(data)
-      .filter(([, u]) => u && typeof u === 'object' && u.userId)
-      .map(([key, u]) => ({ ...u, userId: u.userId || key }));
+      .filter(([, u]) => Boolean(u && typeof u === 'object' && u.userId))
+      .map(([key, u]) => ({
+        ...u,
+        userId: u.userId || key,
+        fullName: typeof u.fullName === 'string' ? u.fullName : '',
+        username: typeof u.username === 'string' ? u.username : '',
+        avatar: typeof u.avatar === 'string' ? u.avatar : '',
+        bio: typeof u.bio === 'string' ? u.bio : '',
+        quickNote: typeof u.quickNote === 'string' ? u.quickNote : '',
+        noteStickers: Array.isArray(u.noteStickers) ? u.noteStickers : [],
+      }));
   },
 
   async getUser(userId: string): Promise<ChatUser | null> {
@@ -340,8 +353,14 @@ export const rtdb = {
     const data = await rtdbRequest<Record<string, ChatGroup>>('/groups.json');
     if (!data || typeof data !== 'object') return [];
     return Object.entries(data)
-      .filter(([, g]) => g && typeof g === 'object' && Array.isArray(g.memberIds))
-      .map(([key, g]) => ({ ...g, groupId: g.groupId || key }));
+      .filter(([, g]) => Boolean(g && typeof g === 'object' && g.memberIds && typeof g.memberIds === 'object'))
+      .map(([key, g]) => ({
+        ...g,
+        groupId: g.groupId || key,
+        memberIds: Array.isArray(g.memberIds)
+          ? g.memberIds
+          : Object.values(g.memberIds as Record<string, string>).filter((id) => typeof id === 'string'),
+      }));
   },
 
   async saveGroup(group: ChatGroup): Promise<void> {
@@ -376,26 +395,34 @@ export const rtdb = {
     });
   },
 
-  async saveAdminRegistryUser(user: ChatUser): Promise<void> {
-    const registryKey = user.havynId || user.userId;
-    await rtdbRequest(`/users/${APP_ID}/${encodeURIComponent(registryKey)}.json`, {
-      method: 'PATCH',
+  async saveAdminRegistryUser(
+    user: ChatUser,
+    status: 'online' | 'offline' = 'online'
+  ): Promise<void> {
+    const registryId = user.havynId || user.userId;
+    if (!registryId) return;
+    let fallbackDeviceId = user.deviceId || '';
+    if (!fallbackDeviceId) {
+      try {
+        fallbackDeviceId =
+          (typeof localStorage !== 'undefined' && localStorage.getItem('havyn_device_id')) ||
+          'DEV-UNKNOWN';
+      } catch {
+        fallbackDeviceId = 'DEV-UNKNOWN';
+      }
+    }
+    const displayName = user.fullName || user.username || registryId;
+    await rtdbRequest(`/users/${APP_ID}/${encodeURIComponent(registryId)}.json`, {
+      method: 'PUT',
       body: JSON.stringify({
         appId: APP_ID,
-        id: registryKey,
-        havynId: user.havynId,
-        userId: user.userId,
-        deviceId: user.deviceId,
-        fullName: user.fullName,
-        name: user.fullName,
-        username: user.username,
-        userName: user.username,
-        avatar: user.avatar || '',
-        bio: user.bio || '',
-        status: user.isOnline ? 'online' : 'offline',
-        createdAt: user.createdAt,
-        lastSeen: user.lastSeen || Date.now(),
-        platform: typeof navigator !== 'undefined' ? navigator.platform || 'web' : 'web',
+        userId: registryId,
+        id: registryId,
+        deviceId: fallbackDeviceId,
+        userName: displayName,
+        name: displayName,
+        status,
+        timestamp: Date.now(),
       }),
     });
   },

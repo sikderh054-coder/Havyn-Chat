@@ -169,8 +169,11 @@ export function InboxView({
   useBackHandler(Boolean(viewingNoteUser), () => setViewingNoteUser(null));
   useBackHandler(noteComposerOpen, () => setNoteComposerOpen(false));
 
+  const safeRequests = Array.isArray(requests) ? requests : [];
+  const safeSentRequestIds = Array.isArray(sentRequestIds) ? sentRequestIds : [];
+
   const otherUsers = useMemo(
-    () => allUsers.filter((u) => u.userId !== currentUser.userId),
+    () => (Array.isArray(allUsers) ? allUsers : []).filter((u) => u && u.userId && u.userId !== currentUser.userId),
     [allUsers, currentUser.userId]
   );
 
@@ -180,12 +183,13 @@ export function InboxView({
 
     for (const partner of otherUsers) {
       const roomId = getRoomId(currentUser.userId, partner.userId);
-      const msgObj = chatsMap[roomId];
-      const msgList = msgObj
-        ? Object.values(msgObj)
-            .filter((m) => m && m.id && (!m.expiresAt || m.expiresAt > Date.now()))
-            .sort((a, b) => a.timestamp - b.timestamp)
-        : [];
+      const msgObj = chatsMap?.[roomId];
+      const msgList =
+        msgObj && typeof msgObj === 'object'
+          ? Object.values(msgObj)
+              .filter((m) => Boolean(m && typeof m === 'object' && m.id && (!m.expiresAt || m.expiresAt > Date.now())))
+              .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+          : [];
       const isGroup = Boolean(partner.isGroup);
       const isFriend = Boolean(currentUser.friends?.[partner.userId]);
       const hasMessages = msgList.length > 0;
@@ -199,10 +203,10 @@ export function InboxView({
       if (q) {
         const nick = (prefs.nickname || '').toLowerCase();
         const matchesUser =
-          partner.fullName.toLowerCase().includes(q) ||
+          (partner.fullName || '').toLowerCase().includes(q) ||
           nick.includes(q) ||
-          partner.username.toLowerCase().includes(q) ||
-          partner.havynId?.toLowerCase().includes(q);
+          (partner.username || '').toLowerCase().includes(q) ||
+          (partner.havynId || '').toLowerCase().includes(q);
         const matchesMsg = msgList.some((m) => !m.unsent && m.text?.toLowerCase().includes(q));
         if (!matchesUser && !matchesMsg) continue;
       }
@@ -241,7 +245,7 @@ export function InboxView({
         u.noteMusic ||
         u.notePhoto ||
         u.noteGif ||
-        (u.noteStickers && u.noteStickers.length > 0)
+        (Array.isArray(u.noteStickers) && u.noteStickers.length > 0)
     );
 
   const noteUsers = useMemo(() => {
@@ -263,9 +267,9 @@ export function InboxView({
     if (!q) return candidates;
     return candidates.filter(
       (u) =>
-        u.fullName.toLowerCase().includes(q) ||
-        u.username.toLowerCase().includes(q) ||
-        u.havynId?.toLowerCase().includes(q)
+        (u.fullName || '').toLowerCase().includes(q) ||
+        (u.username || '').toLowerCase().includes(q) ||
+        (u.havynId || '').toLowerCase().includes(q)
     );
   }, [otherUsers, newMsgSearch]);
 
@@ -433,7 +437,7 @@ export function InboxView({
                   <span className="text-[10px] font-semibold text-neutral-600 dark:text-neutral-300">
                     {currentUser.noteGif ? 'GIF' : '📷 Photo'}
                   </span>
-                ) : hasOwnNote && currentUser.noteStickers && currentUser.noteStickers.length > 0 ? (
+                ) : hasOwnNote && Array.isArray(currentUser.noteStickers) && currentUser.noteStickers.length > 0 ? (
                   <span className="text-xs tracking-wide">{currentUser.noteStickers.slice(0, 3).join('')}</span>
                 ) : !(hasOwnNote && currentUser.noteMusic) ? (
                   <span className="text-neutral-400 dark:text-[#A1A1AA]">Note...</span>
@@ -517,7 +521,7 @@ export function InboxView({
                         <span className="text-[10px] font-semibold text-neutral-600 dark:text-neutral-300">
                           {u.noteGif ? 'GIF' : '📷 Photo'}
                         </span>
-                      ) : u.noteStickers && u.noteStickers.length > 0 ? (
+                      ) : Array.isArray(u.noteStickers) && u.noteStickers.length > 0 ? (
                         <span className="text-xs tracking-wide">{u.noteStickers.slice(0, 3).join('')}</span>
                       ) : null}
                     </button>
@@ -545,7 +549,7 @@ export function InboxView({
                   </button>
                 </div>
                 <span className="mt-1.5 text-[11px] font-medium tracking-[-0.01em] text-neutral-800 dark:text-[#E4E4E7] truncate w-full text-center flex items-center justify-center gap-0.5">
-                  <span className="truncate">{u.isOfficial ? 'Havyn AI' : u.fullName.split(' ')[0]}</span>
+                  <span className="truncate">{u.isOfficial ? 'Havyn AI' : (u.fullName || u.username || 'User').split(' ')[0]}</span>
                   {u.isOfficial && <Sparkles className="w-2.5 h-2.5 text-[#38BDF8] shrink-0" />}
                 </span>
               </div>
@@ -579,7 +583,7 @@ export function InboxView({
               <div className="flex gap-2.5 px-4 overflow-x-auto no-scrollbar pb-1.5">
                 {discoverUsers.slice(0, 12).map((person) => {
                   const isFriend = Boolean(currentUser.friends?.[person.userId]);
-                  const sent = sentRequestIds.includes(person.userId);
+                  const sent = safeSentRequestIds.includes(person.userId);
                   const st = formatActiveLabel(
                     person.isOnline,
                     person.lastSeen,
@@ -684,23 +688,23 @@ export function InboxView({
               }`}
             >
               <span>Requests</span>
-              {requests.length > 0 && (
+              {safeRequests.length > 0 && (
                 <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#007AFF] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center">
-                  {requests.length}
+                  {safeRequests.length}
                 </span>
               )}
             </button>
           </div>
 
           <span className="text-[11.5px] font-mono-tabular text-neutral-400 dark:text-[#A1A1AA]">
-            {filterTab === 'messages' ? conversations.length : requests.length}
+            {filterTab === 'messages' ? conversations.length : safeRequests.length}
           </span>
         </div>
 
         {/* Filter Tab Body: Requests OR Clean DM Chat List */}
         {filterTab === 'requests' ? (
           <div className="px-4 pt-2 pb-8">
-            {requests.length === 0 ? (
+            {safeRequests.length === 0 ? (
               <div className="py-14 text-center">
                 <div className="w-12 h-12 rounded-full bg-[#F3F4F6] dark:bg-[#18181B] flex items-center justify-center mx-auto mb-3 text-neutral-400">
                   <Bell className="w-5 h-5" />
@@ -714,7 +718,7 @@ export function InboxView({
               </div>
             ) : (
               <div className="space-y-2.5">
-                {requests.map((req) => (
+                {safeRequests.map((req) => (
                   <div
                     key={req.fromUserId}
                     className="flex items-center justify-between gap-3 p-3 rounded-2xl liquid-glass"
@@ -887,7 +891,7 @@ export function InboxView({
                                   row.lastMessage?.type !== 'note_mention'
                                     ? `You: ${formatMessagePreview(row.lastMessage)}`
                                     : row.partner.isGroup && row.lastMessage && !row.lastMessage.unsent
-                                      ? `${row.lastMessage.senderName.split(' ')[0]}: ${formatMessagePreview(row.lastMessage)}`
+                                      ? `${(row.lastMessage.senderName || 'User').split(' ')[0]}: ${formatMessagePreview(row.lastMessage)}`
                                       : formatMessagePreview(row.lastMessage)
                                 }
                                 emojiSize="1.08em"

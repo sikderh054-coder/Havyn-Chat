@@ -2,17 +2,21 @@ import type { ChatMessage } from '../types';
 
 export function getOrCreateDeviceId(): string {
   const key = 'havyn_device_id';
-  let existing = localStorage.getItem(key);
-  if (!existing) {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789';
-    let suffix = '';
-    for (let i = 0; i < 8; i++) {
-      suffix += chars[Math.floor(Math.random() * chars.length)];
+  try {
+    let existing = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+    if (!existing) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789';
+      let suffix = '';
+      for (let i = 0; i < 8; i++) {
+        suffix += chars[Math.floor(Math.random() * chars.length)];
+      }
+      existing = `DEV-${suffix}`;
+      if (typeof localStorage !== 'undefined') localStorage.setItem(key, existing);
     }
-    existing = `DEV-${suffix}`;
-    localStorage.setItem(key, existing);
+    return existing;
+  } catch {
+    return 'DEV-APKLOCAL';
   }
-  return existing;
 }
 
 export function generateHavynId(): string {

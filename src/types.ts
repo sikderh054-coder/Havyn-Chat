@@ -450,11 +450,19 @@ export interface AppUpdateInfo {
   forceUpdate?: boolean;
 }
 
+export type NoticeBannerPayload =
+  | string
+  | {
+      enabled?: boolean;
+      text?: string;
+      message?: string;
+    };
+
 export interface HavynControls {
   appEnabled?: boolean;
   maintenanceMode?: boolean;
   maintenanceMessage?: string;
-  noticeBanner?: string;
+  noticeBanner?: NoticeBannerPayload | null;
   banReason?: string;
   bans?: Record<string, unknown> | string[];
   bannedUsers?: string[];

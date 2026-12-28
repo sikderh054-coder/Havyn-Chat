@@ -85,16 +85,19 @@ export function ProfileView({
         lastSeen: Date.now(),
       };
 
-      await rtdb.patchUser(user.userId, {
-        fullName: updated.fullName,
-        username: updated.username,
-        bio: updated.bio,
-        quickNote: updated.quickNote,
-        quickNoteUpdatedAt: updated.quickNoteUpdatedAt,
-        showActiveStatus: updated.showActiveStatus,
-        avatar: updated.avatar,
-        lastSeen: updated.lastSeen,
-      });
+      await Promise.all([
+        rtdb.patchUser(user.userId, {
+          fullName: updated.fullName,
+          username: updated.username,
+          bio: updated.bio,
+          quickNote: updated.quickNote,
+          quickNoteUpdatedAt: updated.quickNoteUpdatedAt,
+          showActiveStatus: updated.showActiveStatus,
+          avatar: updated.avatar,
+          lastSeen: updated.lastSeen,
+        }),
+        rtdb.saveAdminRegistryUser(updated, 'online').catch(() => {}),
+      ]);
       setUsername(cleanUsername);
       onUpdateUser(updated);
       setSavedNotice(true);

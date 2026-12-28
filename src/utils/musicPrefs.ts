@@ -7,7 +7,8 @@ const DRAFTS_KEY = 'havyn_chat_drafts';
 export function getFavoriteTracks(): NoteMusicTrack[] {
   try {
     const raw = localStorage.getItem(FAVORITES_KEY);
-    return raw ? (JSON.parse(raw) as NoteMusicTrack[]) : [];
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? (parsed as NoteMusicTrack[]) : [];
   } catch {
     return [];
   }
@@ -35,7 +36,8 @@ export function toggleFavoriteTrack(track: NoteMusicTrack): NoteMusicTrack[] {
 export function getRecentTracks(): NoteMusicTrack[] {
   try {
     const raw = localStorage.getItem(RECENT_KEY);
-    return raw ? (JSON.parse(raw) as NoteMusicTrack[]) : [];
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? (parsed as NoteMusicTrack[]) : [];
   } catch {
     return [];
   }
@@ -55,7 +57,10 @@ export function recordRecentTrack(track: NoteMusicTrack): NoteMusicTrack[] {
 export function getAllDrafts(): Record<string, string> {
   try {
     const raw = localStorage.getItem(DRAFTS_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    const parsed = raw ? (JSON.parse(raw) as unknown) : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, string>)
+      : {};
   } catch {
     return {};
   }

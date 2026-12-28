@@ -20,6 +20,134 @@
         background-color: #050507;
       }
     </style>
+    <script>
+      (function () {
+        var shown = false;
+        function isBenignError(err, msg) {
+          var m = String(msg || (err && err.message) || '');
+          var name = String((err && err.name) || '');
+          if (name === 'AbortError' || m.indexOf('AbortError') !== -1 || m.indexOf('The operation was aborted') !== -1) {
+            return true;
+          }
+          if (m.indexOf('ResizeObserver loop') !== -1) {
+            return true;
+          }
+          return false;
+        }
+
+        function showFatalOverlay(title, message, stack) {
+          if (shown) return;
+          shown = true;
+          var mount = function () {
+            var existing = document.getElementById('havyn-fatal-overlay');
+            if (existing) return;
+            var host = document.body || document.documentElement;
+            if (!host) return;
+
+            var wrap = document.createElement('div');
+            wrap.id = 'havyn-fatal-overlay';
+            wrap.setAttribute(
+              'style',
+              'position:fixed;inset:0;z-index:2147483647;background:#FFFFFF;color:#0F172A;display:flex;align-items:center;justify-content:center;padding:20px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:auto;'
+            );
+
+            var card = document.createElement('div');
+            card.setAttribute(
+              'style',
+              'width:100%;max-width:420px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:20px;padding:20px;box-shadow:0 16px 40px rgba(15,23,42,0.12);'
+            );
+
+            var badge = document.createElement('div');
+            badge.setAttribute(
+              'style',
+              'display:inline-block;padding:4px 10px;border-radius:999px;background:#FEE2E2;color:#B91C1C;font-size:11px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;margin-bottom:10px;'
+            );
+            badge.textContent = 'Runtime Error Detected';
+
+            var heading = document.createElement('h1');
+            heading.setAttribute('style', 'margin:0 0 8px 0;font-size:18px;font-weight:700;color:#0F172A;');
+            heading.textContent = title || 'Havyn Chat encountered an error';
+
+            var msgBox = document.createElement('p');
+            msgBox.setAttribute(
+              'style',
+              'margin:0 0 12px 0;font-size:13.5px;line-height:1.45;color:#B91C1C;font-weight:600;word-break:break-word;'
+            );
+            msgBox.textContent = message || 'Unknown runtime error';
+
+            var stackBox = document.createElement('pre');
+            stackBox.setAttribute(
+              'style',
+              'margin:0 0 16px 0;padding:12px;border-radius:12px;background:#0F172A;color:#E2E8F0;font-size:11px;line-height:1.45;max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;'
+            );
+            stackBox.textContent = stack || 'No stack trace available.';
+
+            var btnRow = document.createElement('div');
+            btnRow.setAttribute('style', 'display:flex;gap:10px;flex-wrap:wrap;');
+
+            var resetBtn = document.createElement('button');
+            resetBtn.type = 'button';
+            resetBtn.textContent = 'Reset Cache & Reload';
+            resetBtn.setAttribute(
+              'style',
+              'flex:1;min-width:160px;height:42px;border:none;border-radius:999px;background:#0F172A;color:#FFFFFF;font-size:13.5px;font-weight:700;cursor:pointer;'
+            );
+            resetBtn.onclick = function () {
+              try { localStorage.clear(); } catch (e) {}
+              try { sessionStorage.clear(); } catch (e) {}
+              try { window.location.reload(); } catch (e) {}
+            };
+
+            var dismissBtn = document.createElement('button');
+            dismissBtn.type = 'button';
+            dismissBtn.textContent = 'Dismiss';
+            dismissBtn.setAttribute(
+              'style',
+              'height:42px;padding:0 16px;border:1px solid #CBD5E1;border-radius:999px;background:#FFFFFF;color:#334155;font-size:13px;font-weight:600;cursor:pointer;'
+            );
+            dismissBtn.onclick = function () {
+              shown = false;
+              if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+            };
+
+            btnRow.appendChild(resetBtn);
+            btnRow.appendChild(dismissBtn);
+            card.appendChild(badge);
+            card.appendChild(heading);
+            card.appendChild(msgBox);
+            card.appendChild(stackBox);
+            card.appendChild(btnRow);
+            wrap.appendChild(card);
+            host.appendChild(wrap);
+          };
+
+          if (document.body) {
+            mount();
+          } else {
+            document.addEventListener('DOMContentLoaded', mount, { once: true });
+          }
+        }
+
+        window.onerror = function (message, source, lineno, colno, error) {
+          if (isBenignError(error, message)) return false;
+          var loc = source ? '\nLocation: ' + source + ':' + lineno + ':' + colno : '';
+          var errMsg = (error && error.message) || String(message || 'Script error');
+          var errStack = ((error && error.stack) || String(message || '')) + loc;
+          showFatalOverlay('Uncaught App Error', errMsg, errStack);
+          return false;
+        };
+
+        window.onunhandledrejection = function (event) {
+          var reason = event && event.reason;
+          if (isBenignError(reason, reason && reason.message ? reason.message : reason)) return;
+          var errMsg =
+            (reason && reason.message) ||
+            (typeof reason === 'string' ? reason : JSON.stringify(reason || 'Unhandled Promise rejection'));
+          var errStack = (reason && reason.stack) || String(errMsg);
+          showFatalOverlay('Unhandled Async Error', errMsg, errStack);
+        };
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
