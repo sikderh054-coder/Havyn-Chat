@@ -68,7 +68,7 @@ export function LiveMusicSheet({
     setLoading(true);
     setSearched(true);
     try {
-      const list = await searchMusicApkSafe(clean);
+      const list = await searchMusicApkSafe(clean, { mode: 'live' });
       setTracks(list);
     } catch {
       setTracks([]);
@@ -366,7 +366,7 @@ export function LiveMusicSheet({
                             >
                               {track.isFullTrack
                                 ? `Full${track.duration ? ` · ${formatTrackDuration(track.duration)}` : ''}`
-                                : '30s'}
+                                : '30s Preview'}
                             </span>
                           )}
                         </p>

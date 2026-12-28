@@ -12,6 +12,14 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#FFFFFF" id="theme-color-meta" />
+    <style>
+      html, body {
+        background-color: #FFFFFF;
+      }
+      html.dark, html.dark body {
+        background-color: #050507;
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -19,7 +27,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-white dark:bg-black text-neutral-950 dark:text-neutral-50 antialiased selection:bg-blue-500/20">
+  <body class="bg-[#FFFFFF] dark:bg-[#050507] text-neutral-950 dark:text-neutral-50 antialiased selection:bg-blue-500/20">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

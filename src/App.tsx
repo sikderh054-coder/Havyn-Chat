@@ -50,7 +50,7 @@ import { AppLockScreen } from './components/AppLockScreen';
 import { initBackNavigation, useBackHandler } from './utils/backNavigation';
 
 const SESSION_KEY = 'havyn_current_user';
-const THEME_KEY = 'havyn_dark_mode';
+const THEME_KEY = 'havyn_chat_theme_v2';
 const PREFS_KEY = 'havyn_chat_prefs';
 const DISCOVER_COLLAPSED_KEY = 'havyn_discover_collapsed';
 const SENT_REQ_KEY = 'havyn_sent_requests';
@@ -69,9 +69,7 @@ const DEFAULT_PREFS: ChatMetaPreferences = {
 
 export default function App() {
   const [darkMode, setDarkMode] = useState<boolean>(() => {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved !== null) return saved === 'true';
-    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+    return localStorage.getItem(THEME_KEY) === 'dark';
   });
 
   const [currentUser, setCurrentUser] = useState<ChatUser | null>(() => {
@@ -160,6 +158,8 @@ export default function App() {
   const notifiedMsgIdsRef = useRef<Set<string>>(new Set());
   const notifiedCallIdsRef = useRef<Set<string>>(new Set());
   const firstSyncDoneRef = useRef(false);
+  const liveMusicWriteVersionRef = useRef<number>(0);
+  const pollLiveAbortRef = useRef<AbortController | null>(null);
 
   // Sync Tailwind .dark class and data-accent preset on <html>
   useEffect(() => {
@@ -167,10 +167,10 @@ export default function App() {
     if (darkMode) root.classList.add('dark');
     else root.classList.remove('dark');
     root.setAttribute('data-accent', accentPreset);
-    localStorage.setItem(THEME_KEY, String(darkMode));
+    localStorage.setItem(THEME_KEY, darkMode ? 'dark' : 'light');
     localStorage.setItem(ACCENT_KEY, accentPreset);
     const meta = document.getElementById('theme-color-meta');
-    if (meta) meta.setAttribute('content', darkMode ? '#050507' : '#FBFBFD');
+    if (meta) meta.setAttribute('content', darkMode ? '#050507' : '#FFFFFF');
   }, [darkMode, accentPreset]);
 
   // Unified browser popstate + @capacitor/app backButton navigation stack
@@ -581,14 +581,21 @@ export default function App() {
     let stopped = false;
     const isDemo = isBuiltInContact(activePartner.userId);
     const pollRoomLive = async () => {
+      const requestWriteVersion = liveMusicWriteVersionRef.current;
+      pollLiveAbortRef.current?.abort();
+      const controller = new AbortController();
+      pollLiveAbortRef.current = controller;
+
       try {
         const [typing, liveMusic, liveCanvas, roomSettings] = await Promise.all([
           rtdb.getTyping(activeRoomId).catch(() => ({} as Record<string, { isTyping?: boolean; timestamp?: number }>)),
-          isDemo ? Promise.resolve(undefined) : rtdb.getLiveMusic(activeRoomId).catch(() => undefined),
+          isDemo
+            ? Promise.resolve(undefined)
+            : rtdb.getLiveMusic(activeRoomId, controller.signal).catch(() => undefined),
           isDemo ? Promise.resolve(undefined) : rtdb.getLiveCanvas(activeRoomId).catch(() => undefined),
           isDemo ? Promise.resolve(undefined) : rtdb.getRoomSettings(activeRoomId).catch(() => undefined),
         ]);
-        if (stopped) return;
+        if (stopped || controller.signal.aborted) return;
         if (activePartner.isGroup) {
           const anyoneTyping = Object.entries(typing).some(
             ([uid, st]) => uid !== currentUser.userId && st?.isTyping && Date.now() - (st.timestamp || 0) < 5000
@@ -598,7 +605,11 @@ export default function App() {
           const t = typing[activePartner.userId];
           setIsPartnerTyping(Boolean(t?.isTyping && Date.now() - (t.timestamp || 0) < 5000));
         }
-        if (!isDemo && liveMusic !== undefined) {
+        if (
+          !isDemo &&
+          liveMusic !== undefined &&
+          requestWriteVersion === liveMusicWriteVersionRef.current
+        ) {
           setLiveMusicMap((prev) => {
             const cur = prev[activeRoomId];
             if (JSON.stringify(cur || null) === JSON.stringify(liveMusic || null)) return prev;
@@ -656,6 +667,8 @@ export default function App() {
     const interval = window.setInterval(pollRoomLive, 1500);
     return () => {
       stopped = true;
+      pollLiveAbortRef.current?.abort();
+      pollLiveAbortRef.current = null;
       window.clearInterval(interval);
     };
   }, [currentUser, activeRoomId, activePartner]);
@@ -965,9 +978,26 @@ export default function App() {
 
   const handleUpdateLiveMusic = async (state: LiveMusicState | null) => {
     if (!activeRoomId) return;
-    setLiveMusicMap((prev) => ({ ...prev, [activeRoomId]: state }));
+    const roomId = activeRoomId;
+    const myVersion = ++liveMusicWriteVersionRef.current;
+    pollLiveAbortRef.current?.abort();
+    pollLiveAbortRef.current = null;
+
+    setLiveMusicMap((prev) => ({ ...prev, [roomId]: state }));
     if (!activePartnerId || !isBuiltInContact(activePartnerId)) {
-      await rtdb.setLiveMusic(activeRoomId, state).catch(() => {});
+      const delays = state === null ? [0, 250, 650] : [0];
+      for (let i = 0; i < delays.length; i++) {
+        if (delays[i] > 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, delays[i]));
+        }
+        if (liveMusicWriteVersionRef.current !== myVersion) return;
+        try {
+          await rtdb.setLiveMusic(roomId, state);
+          return;
+        } catch {
+          // retry clearing on transient failure
+        }
+      }
     }
   };
 

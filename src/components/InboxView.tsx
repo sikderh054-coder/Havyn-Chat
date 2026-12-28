@@ -8,7 +8,6 @@ import {
   BellOff,
   Check,
   CheckCircle2,
-  ChevronDown,
   CircleDot,
   LogOut,
   Moon,
@@ -19,7 +18,6 @@ import {
   Settings,
   ShieldOff,
   Sparkles,
-  SquarePen,
   Sun,
   Trash2,
   UserPlus,
@@ -278,64 +276,24 @@ export function InboxView({
 
   return (
     <div className="h-full w-full flex flex-col ambient-canvas text-neutral-950 dark:text-white overflow-hidden">
-      {/* Liquid Glass Instagram Direct Header: @username ⌄ | 📝 New Message & 🔔 Requests */}
-      <header className="px-4 pt-safe h-[56px] flex items-center justify-between shrink-0 liquid-glass-bar border-b z-10">
+      {/* Borderless, Bezel-Free Header with Animated Gradient Brand Name */}
+      <header className="px-4 pt-safe h-[54px] flex items-center justify-between shrink-0 bg-transparent border-0 shadow-none z-10">
+        <h1 className="font-display text-[23px] font-extrabold tracking-[-0.03em] leading-none havyn-brand-shimmer select-none">
+          Havyn Chat
+        </h1>
+
         <button
           type="button"
-          onClick={() => setShowProfileSheet(true)}
-          className="flex items-center gap-1 min-w-0 cursor-pointer group active:opacity-70 transition-opacity"
+          onClick={onToggleTheme}
+          aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+          className="w-9 h-9 rounded-full flex items-center justify-center text-[#0F172A] dark:text-[#F8FAFC] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer active:scale-90 shrink-0"
         >
-          <span className="font-display text-[21px] font-bold tracking-[-0.025em] truncate text-neutral-950 dark:text-white">
-            {currentUser.username}
-          </span>
-          <ChevronDown className="w-4.5 h-4.5 text-neutral-800 dark:text-neutral-200 shrink-0 mt-0.5" strokeWidth={2.4} />
+          {darkMode ? (
+            <Sun className="w-[19px] h-[19px] text-amber-400" strokeWidth={2} />
+          ) : (
+            <Moon className="w-[19px] h-[19px]" strokeWidth={2} />
+          )}
         </button>
-
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-[#0F172A] dark:text-[#F8FAFC] hover:bg-[#F1F5F9] dark:hover:bg-[#15171C] transition-colors cursor-pointer active:scale-90"
-          >
-            {darkMode ? (
-              <Sun className="w-[19px] h-[19px] text-amber-400" strokeWidth={2} />
-            ) : (
-              <Moon className="w-[19px] h-[19px]" strokeWidth={2} />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setNewMsgSearch('');
-              setCreateGroupMode(false);
-              setGroupNameInput('');
-              setSelectedGroupMemberIds([]);
-              setShowNewMessageSheet(true);
-            }}
-            aria-label="New message or group"
-            className="w-9 h-9 rounded-full flex items-center justify-center text-[#0F172A] dark:text-[#F8FAFC] hover:bg-[#F1F5F9] dark:hover:bg-[#15171C] transition-colors cursor-pointer active:scale-90"
-          >
-            <SquarePen className="w-[20px] h-[20px]" strokeWidth={2} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterTab((t) => (t === 'requests' ? 'messages' : 'requests'))}
-            aria-label="Message requests"
-            className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-              filterTab === 'requests'
-                ? 'bg-[var(--accent-soft)] havyn-accent-text'
-                : 'text-[#0F172A] dark:text-[#F8FAFC] hover:bg-[#F1F5F9] dark:hover:bg-[#15171C]'
-            }`}
-          >
-            <Bell className="w-[20px] h-[20px]" strokeWidth={2} />
-            {requests.length > 0 && (
-              <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full havyn-accent-bg text-white text-[10px] font-bold flex items-center justify-center font-mono-tabular">
-                {requests.length > 9 ? '9+' : requests.length}
-              </span>
-            )}
-          </button>
-        </div>
       </header>
 
       {/* Scrollable DM Home Body */}

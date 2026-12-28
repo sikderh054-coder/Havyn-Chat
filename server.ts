@@ -120,6 +120,7 @@ app.post('/api/havyn-ai', async (req: Request, res: Response) => {
 
 app.get('/api/music-search', async (req: Request, res: Response) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const mode = req.query.mode === 'note' ? 'note' : 'live';
   if (!q) {
     res.json({ tracks: [] });
     return;
@@ -134,12 +135,49 @@ app.get('/api/music-search', async (req: Request, res: Response) => {
     audioUrl: string;
     duration: number;
     isFullTrack: boolean;
-    source: 'jiosaavn' | 'itunes';
+    source: 'audius' | 'piped' | 'invidious' | 'jiosaavn' | 'itunes';
   }
 
   const fullTracks: TrackResult[] = [];
   const backupTracks: TrackResult[] = [];
   const seenKeys = new Set<string>();
+
+  const pushAudiusResults = (rawList: unknown) => {
+    if (!Array.isArray(rawList)) return;
+    for (const t of rawList as Array<{
+      id?: string;
+      title?: string;
+      duration?: number;
+      is_streamable?: boolean;
+      user?: { name?: string };
+      artwork?: Record<string, unknown>;
+    }>) {
+      if (!t?.id || !t?.title || t.is_streamable === false) continue;
+      const dur = Number(t.duration) || 0;
+      if (dur <= 60) continue;
+      const artist = t.user?.name || 'Unknown Artist';
+      const dedupeKey = `${t.title.toLowerCase()}__${artist.toLowerCase()}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+      const artObj = t.artwork || {};
+      const artwork =
+        (typeof artObj['480x480'] === 'string' && artObj['480x480']) ||
+        (typeof artObj['150x150'] === 'string' && artObj['150x150']) ||
+        '';
+      const streamUrl = `https://api.audius.co/v1/tracks/${encodeURIComponent(t.id)}/stream?app_name=HavynChat`;
+      fullTracks.push({
+        id: `audius_${t.id}`,
+        title: t.title,
+        artist,
+        artwork,
+        previewUrl: streamUrl,
+        audioUrl: streamUrl,
+        duration: Math.round(dur),
+        isFullTrack: true,
+        source: 'audius',
+      });
+    }
+  };
 
   const pushSaavnMirrorResults = (rawList: unknown) => {
     if (!Array.isArray(rawList)) return;
@@ -166,7 +204,6 @@ app.get('/api/music-search', async (req: Request, res: Response) => {
           ? s.image.replace('150x150', '500x500')
           : '';
 
-      // Extract highest-quality full-song URL from downloadUrl
       let fullUrl = '';
       if (Array.isArray(s.downloadUrl) && s.downloadUrl.length > 0) {
         const last = s.downloadUrl[s.downloadUrl.length - 1];
@@ -200,7 +237,7 @@ app.get('/api/music-search', async (req: Request, res: Response) => {
         previewUrl: fullUrl.replace(/^http:\/\//i, 'https://'),
         audioUrl: fullUrl.replace(/^http:\/\//i, 'https://'),
         duration: parsedDur,
-        isFullTrack: parsedDur > 45,
+        isFullTrack: parsedDur > 60,
         source: 'jiosaavn',
       });
     }
@@ -248,34 +285,41 @@ app.get('/api/music-search', async (req: Request, res: Response) => {
         previewUrl: fullUrl,
         audioUrl: fullUrl,
         duration: parsedDur,
-        isFullTrack: parsedDur > 45,
+        isFullTrack: parsedDur > 60,
         source: 'jiosaavn',
       });
     }
   };
 
-  // Query working JioSaavn full-track endpoints in parallel
-  const [sumitRes, privateFallbackRes, officialRes] = await Promise.allSettled([
+  // Query Audius, JioSaavn mirrors, and Official JioSaavn in parallel
+  const [audiusRes, sumitRes, privateFallbackRes, officialRes] = await Promise.allSettled([
+    fetch(
+      `https://api.audius.co/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=HavynChat&limit=10`,
+      { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4500) }
+    ).then((r) => (r.ok ? r.json() : null)),
     fetch(`https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(q)}&limit=10`, {
       headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0' },
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(4000),
     }).then((r) => (r.ok ? r.json() : null)),
     fetch(
       `https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=${encodeURIComponent(q)}`,
       {
         headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0' },
-        signal: AbortSignal.timeout(4500),
+        signal: AbortSignal.timeout(4000),
       }
     ).then((r) => (r.ok ? r.json() : null)),
     fetch(
       `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=web6dot0&q=${encodeURIComponent(q)}&n=10&p=1`,
       {
         headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0' },
-        signal: AbortSignal.timeout(5500),
+        signal: AbortSignal.timeout(4500),
       }
     ).then((r) => (r.ok ? r.json() : null)),
   ]);
 
+  if (audiusRes.status === 'fulfilled') {
+    pushAudiusResults(audiusRes.value?.data);
+  }
   if (sumitRes.status === 'fulfilled') {
     pushSaavnMirrorResults(sumitRes.value?.data?.results);
   }
@@ -286,12 +330,185 @@ app.get('/api/music-search', async (req: Request, res: Response) => {
     pushOfficialSaavnResults(officialRes.value?.results);
   }
 
-  // Strictly fall back to iTunes 30s previewUrl ONLY if zero full-length tracks were returned
-  if (fullTracks.length === 0) {
+  // Piped & Invidious public audio-only stream mirrors (>60s) when extra full-song results are needed
+  if (fullTracks.length < 3) {
+    const pipedMirrors = [
+      'https://pipedapi.kavin.rocks',
+      'https://api.piped.private.coffee',
+      'https://pipedapi.adminforge.de',
+    ];
+    for (const host of pipedMirrors) {
+      if (fullTracks.length >= 6) break;
+      try {
+        const searchRes = await fetch(
+          `${host}/search?q=${encodeURIComponent(q)}&filter=music_songs`,
+          { signal: AbortSignal.timeout(3500) }
+        );
+        if (!searchRes.ok) continue;
+        const searchJson = (await searchRes.json()) as {
+          items?: Array<{
+            url?: string;
+            title?: string;
+            uploaderName?: string;
+            thumbnail?: string;
+            duration?: number;
+          }>;
+        };
+        const items = (searchJson.items || [])
+          .filter((it) => it.url && it.title && (Number(it.duration) || 0) > 60)
+          .slice(0, 4);
+        const resolved = await Promise.allSettled(
+          items.map(async (it) => {
+            const vid = String(it.url).replace('/watch?v=', '').replace(/^.*\?v=/, '');
+            const streamRes = await fetch(`${host}/streams/${encodeURIComponent(vid)}`, {
+              signal: AbortSignal.timeout(3500),
+            });
+            if (!streamRes.ok) return null;
+            const streamJson = (await streamRes.json()) as {
+              duration?: number;
+              audioStreams?: Array<{
+                url?: string;
+                mimeType?: string;
+                bitrate?: number;
+              }>;
+            };
+            const dur = Number(streamJson.duration || it.duration) || 0;
+            if (dur <= 60 || !Array.isArray(streamJson.audioStreams)) return null;
+            const audioOnly = streamJson.audioStreams
+              .filter(
+                (a) =>
+                  a.url &&
+                  a.mimeType &&
+                  (a.mimeType.includes('audio/mp4') || a.mimeType.includes('audio/webm'))
+              )
+              .sort((a, b) => {
+                const aMp4 = a.mimeType?.includes('audio/mp4') ? 1 : 0;
+                const bMp4 = b.mimeType?.includes('audio/mp4') ? 1 : 0;
+                if (aMp4 !== bMp4) return bMp4 - aMp4;
+                return (b.bitrate || 0) - (a.bitrate || 0);
+              });
+            const best = audioOnly[0];
+            if (!best?.url) return null;
+            return {
+              id: `piped_${vid}`,
+              title: it.title || 'Track',
+              artist: it.uploaderName || 'Unknown Artist',
+              artwork: it.thumbnail || '',
+              previewUrl: best.url,
+              audioUrl: best.url,
+              duration: Math.round(dur),
+              isFullTrack: true,
+              source: 'piped' as const,
+            };
+          })
+        );
+        for (const r of resolved) {
+          if (r.status === 'fulfilled' && r.value) {
+            const k = `${r.value.title.toLowerCase()}__${r.value.artist.toLowerCase()}`;
+            if (!seenKeys.has(k)) {
+              seenKeys.add(k);
+              fullTracks.push(r.value);
+            }
+          }
+        }
+        if (fullTracks.length > 0) break;
+      } catch {
+        // try next Piped mirror
+      }
+    }
+  }
+
+  if (fullTracks.length < 3) {
+    const invidiousMirrors = [
+      'https://inv.nadeko.net',
+      'https://invidious.nerdvpn.de',
+      'https://yewtu.be',
+    ];
+    for (const host of invidiousMirrors) {
+      if (fullTracks.length >= 6) break;
+      try {
+        const searchRes = await fetch(
+          `${host}/api/v1/search?q=${encodeURIComponent(q)}&type=video`,
+          { signal: AbortSignal.timeout(3500) }
+        );
+        if (!searchRes.ok) continue;
+        const items = (await searchRes.json()) as Array<{
+          videoId?: string;
+          title?: string;
+          author?: string;
+          lengthSeconds?: number;
+          videoThumbnails?: Array<{ url?: string }>;
+        }>;
+        const candidates = (Array.isArray(items) ? items : [])
+          .filter((it) => it.videoId && it.title && (Number(it.lengthSeconds) || 0) > 60)
+          .slice(0, 4);
+        const resolved = await Promise.allSettled(
+          candidates.map(async (it) => {
+            const vRes = await fetch(`${host}/api/v1/videos/${encodeURIComponent(it.videoId!)}`, {
+              signal: AbortSignal.timeout(3500),
+            });
+            if (!vRes.ok) return null;
+            const vJson = (await vRes.json()) as {
+              lengthSeconds?: number;
+              adaptiveFormats?: Array<{
+                url?: string;
+                type?: string;
+                bitrate?: string | number;
+              }>;
+            };
+            const dur = Number(vJson.lengthSeconds || it.lengthSeconds) || 0;
+            if (dur <= 60 || !Array.isArray(vJson.adaptiveFormats)) return null;
+            const audioOnly = vJson.adaptiveFormats
+              .filter(
+                (a) =>
+                  a.url &&
+                  a.type &&
+                  (a.type.includes('audio/mp4') || a.type.includes('audio/webm'))
+              )
+              .sort((a, b) => {
+                const aMp4 = a.type?.includes('audio/mp4') ? 1 : 0;
+                const bMp4 = b.type?.includes('audio/mp4') ? 1 : 0;
+                if (aMp4 !== bMp4) return bMp4 - aMp4;
+                return (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0);
+              });
+            const best = audioOnly[0];
+            if (!best?.url) return null;
+            const thumb = it.videoThumbnails?.[0]?.url || '';
+            return {
+              id: `inv_${it.videoId}`,
+              title: it.title || 'Track',
+              artist: it.author || 'Unknown Artist',
+              artwork: thumb,
+              previewUrl: best.url,
+              audioUrl: best.url,
+              duration: Math.round(dur),
+              isFullTrack: true,
+              source: 'invidious' as const,
+            };
+          })
+        );
+        for (const r of resolved) {
+          if (r.status === 'fulfilled' && r.value) {
+            const k = `${r.value.title.toLowerCase()}__${r.value.artist.toLowerCase()}`;
+            if (!seenKeys.has(k)) {
+              seenKeys.add(k);
+              fullTracks.push(r.value);
+            }
+          }
+        }
+        if (fullTracks.length > 0) break;
+      } catch {
+        // try next Invidious mirror
+      }
+    }
+  }
+
+  // Keep iTunes 30s previews for 24h Notes, or ONLY as absolute last resort in live mode when zero full tracks exist
+  if (mode === 'note' || fullTracks.length === 0) {
     try {
       const itunesRes = await fetch(
         `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&limit=10`,
-        { signal: AbortSignal.timeout(5000) }
+        { signal: AbortSignal.timeout(4500) }
       );
       if (itunesRes.ok) {
         const itunesData = (await itunesRes.json()) as {

@@ -385,13 +385,54 @@ input[type="range"].brush-slider::-webkit-slider-thumb {
   display: none;
 }
 
+@keyframes havynLogoShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.havyn-brand-shimmer {
+  background-image: linear-gradient(
+    115deg,
+    #4338ca 0%,
+    #6366f1 22%,
+    #8b5cf6 46%,
+    #2563eb 70%,
+    #06b6d4 88%,
+    #4338ca 100%
+  );
+  background-size: 240% 240%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: havynLogoShimmer 6.5s ease-in-out infinite;
+}
+
+.dark .havyn-brand-shimmer {
+  background-image: linear-gradient(
+    115deg,
+    #818cf8 0%,
+    #a78bfa 25%,
+    #60a5fa 56%,
+    #22d3ee 84%,
+    #818cf8 100%
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-soft-float,
   .animate-slow-spin,
   .animate-ring-pulse,
   .typing-dot-1,
   .typing-dot-2,
-  .typing-dot-3 {
+  .typing-dot-3,
+  .havyn-brand-shimmer {
     animation: none;
   }
 }

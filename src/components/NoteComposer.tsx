@@ -516,7 +516,7 @@ export function NoteComposer({ user, friends = [], onShare, onClose }: NoteCompo
       setMusicLoading(true);
       setMusicError(null);
       try {
-        const list = await searchMusicApkSafe(q);
+        const list = await searchMusicApkSafe(q, { mode: 'note' });
         setTracks(list);
       } catch {
         setMusicError('Could not load songs right now. Try again.');

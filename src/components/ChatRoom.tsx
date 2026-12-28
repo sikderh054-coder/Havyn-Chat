@@ -285,6 +285,8 @@ export function ChatRoom({
   const [liveMusicTime, setLiveMusicTime] = useState({ current: 0, duration: 0 });
   const liveAudioRef = useRef<HTMLAudioElement | null>(null);
   const lastLiveStartedAtRef = useRef<number>(0);
+  const lastLiveUpdatedAtRef = useRef<number>(0);
+  const isSeekingLiveRef = useRef(false);
 
   // Send Effects ("love" | "gift" | "fire" | "celebration")
   const [activeEffect, setActiveEffect] = useState<SendEffectType | null>(null);
@@ -479,51 +481,86 @@ export function ChatRoom({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId]);
 
-  // Synchronize Live Shared Music playback (full-length tracks + gentle drift seek)
+  // Synchronize Live Shared Music playback (full-length tracks + live Play, Pause & Seek sync)
   useEffect(() => {
     const audio = liveAudioRef.current;
     if (!audio) return;
     if (!liveMusic?.audioUrl) {
       audio.pause();
       audio.removeAttribute('src');
+      audio.src = '';
+      audio.load();
       lastLiveStartedAtRef.current = 0;
+      lastLiveUpdatedAtRef.current = 0;
       setLiveMusicProgress(0);
       setLiveMusicTime({ current: 0, duration: 0 });
       return;
     }
+
     const isNewTrack = audio.src !== liveMusic.audioUrl;
     if (isNewTrack) {
       audio.src = liveMusic.audioUrl;
       audio.load();
     }
-    const syncSeek = () => {
-      if (!liveMusic.isPlaying || !liveMusic.startedAt) return;
-      if (lastLiveStartedAtRef.current === liveMusic.startedAt) return;
-      lastLiveStartedAtRef.current = liveMusic.startedAt;
-      const elapsed = Math.max(0, (Date.now() - liveMusic.startedAt) / 1000);
-      const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : liveMusic.duration || 0;
+
+    const syncStamp = liveMusic.updatedAt || liveMusic.startedAt || 0;
+    const syncPosition = () => {
+      if (isSeekingLiveRef.current) return;
+      const dur =
+        Number.isFinite(audio.duration) && audio.duration > 0
+          ? audio.duration
+          : liveMusic.duration || 0;
+      const expectedPos = liveMusic.isPlaying
+        ? Math.max(0, (Date.now() - (liveMusic.startedAt || Date.now())) / 1000)
+        : Math.max(0, liveMusic.pausedAtPosition ?? 0);
+      const clampedPos = dur > 0 ? Math.min(dur, expectedPos) : expectedPos;
+
       if (dur > 0) {
-        setLiveMusicTime((prev) => ({ current: prev.current, duration: dur }));
+        setLiveMusicTime((prev) => ({
+          current: Math.abs(prev.current - clampedPos) > 1.5 ? clampedPos : prev.current,
+          duration: dur,
+        }));
       }
-      if (liveMusic.startedBy !== currentUser.userId && elapsed > 3 && dur > 0 && elapsed < dur - 2) {
-        try {
-          audio.currentTime = elapsed;
-        } catch {
-          // ignore if seeking blocked before metadata
+
+      const stampChanged =
+        syncStamp !== lastLiveUpdatedAtRef.current ||
+        liveMusic.startedAt !== lastLiveStartedAtRef.current;
+
+      if (isNewTrack || stampChanged) {
+        lastLiveUpdatedAtRef.current = syncStamp;
+        lastLiveStartedAtRef.current = liveMusic.startedAt || 0;
+        const drift = Math.abs((audio.currentTime || 0) - clampedPos);
+        if (drift > 1.5 && (dur === 0 || clampedPos < dur - 0.5)) {
+          try {
+            audio.currentTime = clampedPos;
+            setLiveMusicTime({ current: clampedPos, duration: dur });
+            if (dur > 0) setLiveMusicProgress(Math.min(1, clampedPos / dur));
+          } catch {
+            // ignore if seeking blocked before metadata
+          }
         }
       }
     };
+
     if (audio.readyState >= 1) {
-      syncSeek();
+      syncPosition();
     } else {
-      audio.addEventListener('loadedmetadata', syncSeek, { once: true });
+      audio.addEventListener('loadedmetadata', syncPosition, { once: true });
     }
+
     if (liveMusic.isPlaying) {
       audio.play().catch(() => {});
     } else {
       audio.pause();
     }
-  }, [liveMusic?.audioUrl, liveMusic?.isPlaying, liveMusic?.startedAt, liveMusic?.duration]);
+  }, [
+    liveMusic?.audioUrl,
+    liveMusic?.isPlaying,
+    liveMusic?.startedAt,
+    liveMusic?.pausedAtPosition,
+    liveMusic?.updatedAt,
+    liveMusic?.duration,
+  ]);
 
   const handleSelectLiveTrack = (track: NoteMusicTrack) => {
     const streamUrl = track.audioUrl || track.previewUrl;
@@ -531,6 +568,7 @@ export function ChatRoom({
     setShowLiveMusicSheet(false);
     const now = Date.now();
     lastLiveStartedAtRef.current = now;
+    lastLiveUpdatedAtRef.current = now;
     onUpdateLiveMusic({
       trackTitle: track.title,
       artist: track.artist,
@@ -540,6 +578,8 @@ export function ChatRoom({
       isFullTrack: track.isFullTrack,
       isPlaying: true,
       startedAt: now,
+      pausedAtPosition: 0,
+      updatedAt: now,
       startedBy: currentUser.userId,
       startedByName: currentUser.fullName,
       queue: liveMusic?.queue || [],
@@ -561,6 +601,7 @@ export function ChatRoom({
     const nextQueue = [...(liveMusic.queue || []), track];
     onUpdateLiveMusic({
       ...liveMusic,
+      updatedAt: Date.now(),
       queue: nextQueue,
     });
     showToast(`Added "${track.title}" to queue`);
@@ -571,6 +612,7 @@ export function ChatRoom({
     const nextQueue = liveMusic.queue.filter((_, idx) => idx !== index);
     onUpdateLiveMusic({
       ...liveMusic,
+      updatedAt: Date.now(),
       queue: nextQueue,
     });
   };
@@ -1801,6 +1843,7 @@ export function ChatRoom({
           }
         }}
         onTimeUpdate={(e) => {
+          if (isSeekingLiveRef.current) return;
           const el = e.currentTarget;
           const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : liveMusic?.duration || 0;
           setLiveMusicTime({ current: el.currentTime || 0, duration: dur });
@@ -1811,12 +1854,16 @@ export function ChatRoom({
         onEnded={() => {
           setLiveMusicProgress(0);
           setLiveMusicTime({ current: 0, duration: 0 });
-          if (liveMusic?.queue && liveMusic.queue.length > 0) {
+          if (!liveMusic || liveMusic.startedBy !== currentUser.userId) {
+            return;
+          }
+          if (liveMusic.queue && liveMusic.queue.length > 0) {
             const [nextTrack, ...rest] = liveMusic.queue;
             const streamUrl = nextTrack.audioUrl || nextTrack.previewUrl;
             if (streamUrl) {
               const now = Date.now();
               lastLiveStartedAtRef.current = now;
+              lastLiveUpdatedAtRef.current = now;
               onUpdateLiveMusic({
                 trackTitle: nextTrack.title,
                 artist: nextTrack.artist,
@@ -1826,6 +1873,8 @@ export function ChatRoom({
                 isFullTrack: nextTrack.isFullTrack,
                 isPlaying: true,
                 startedAt: now,
+                pausedAtPosition: 0,
+                updatedAt: now,
                 startedBy: currentUser.userId,
                 startedByName: currentUser.fullName,
                 queue: rest,
@@ -1846,7 +1895,7 @@ export function ChatRoom({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12, scale: 0.97 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-25 mx-3 mt-1.5 mb-1 px-3 py-2 rounded-2xl liquid-glass overflow-hidden shrink-0"
+            className="relative z-25 mx-3 mt-1.5 mb-1 px-3 pt-2 pb-2.5 rounded-2xl liquid-glass overflow-hidden shrink-0"
           >
             <div className="flex items-center gap-2.5">
               <button
@@ -1897,12 +1946,35 @@ export function ChatRoom({
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={() =>
-                    onUpdateLiveMusic({
-                      ...liveMusic,
-                      isPlaying: !liveMusic.isPlaying,
-                    })
-                  }
+                  onClick={() => {
+                    const now = Date.now();
+                    const audio = liveAudioRef.current;
+                    if (liveMusic.isPlaying) {
+                      const pos = audio ? audio.currentTime || 0 : liveMusicTime.current || 0;
+                      lastLiveUpdatedAtRef.current = now;
+                      onUpdateLiveMusic({
+                        ...liveMusic,
+                        isPlaying: false,
+                        pausedAtPosition: pos,
+                        updatedAt: now,
+                      });
+                    } else {
+                      const pos =
+                        liveMusic.pausedAtPosition ??
+                        (audio ? audio.currentTime : liveMusicTime.current) ??
+                        0;
+                      const nextStartedAt = now - pos * 1000;
+                      lastLiveStartedAtRef.current = nextStartedAt;
+                      lastLiveUpdatedAtRef.current = now;
+                      onUpdateLiveMusic({
+                        ...liveMusic,
+                        isPlaying: true,
+                        startedAt: nextStartedAt,
+                        pausedAtPosition: pos,
+                        updatedAt: now,
+                      });
+                    }
+                  }}
                   aria-label={liveMusic.isPlaying ? 'Pause shared music' : 'Play shared music'}
                   className="w-8 h-8 rounded-full bg-[#3B82F6] text-white flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
                 >
@@ -1915,7 +1987,17 @@ export function ChatRoom({
                 <button
                   type="button"
                   onClick={() => {
-                    liveAudioRef.current?.pause();
+                    const audio = liveAudioRef.current;
+                    if (audio) {
+                      audio.pause();
+                      audio.removeAttribute('src');
+                      audio.src = '';
+                      audio.load();
+                    }
+                    lastLiveStartedAtRef.current = 0;
+                    lastLiveUpdatedAtRef.current = 0;
+                    setLiveMusicProgress(0);
+                    setLiveMusicTime({ current: 0, duration: 0 });
                     onUpdateLiveMusic(null);
                   }}
                   aria-label="Stop shared music"
@@ -1926,12 +2008,84 @@ export function ChatRoom({
               </div>
             </div>
 
-            {/* Subtle live progress track */}
-            <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-black/[0.05] dark:bg-white/10">
-              <div
-                className="h-full bg-gradient-to-r from-[#3B82F6] via-[#7C3AED] to-[#EC4899] transition-all duration-200"
-                style={{ width: `${liveMusicProgress * 100}%` }}
-              />
+            {/* Interactive Tappable / Draggable Live Progress Seek Bar */}
+            <div
+              role="slider"
+              aria-label="Seek shared track"
+              aria-valuemin={0}
+              aria-valuemax={Math.round(liveMusicTime.duration || liveMusic.duration || 0)}
+              aria-valuenow={Math.round(liveMusicTime.current || 0)}
+              tabIndex={0}
+              onPointerDown={(e) => {
+                const dur =
+                  liveAudioRef.current && Number.isFinite(liveAudioRef.current.duration) && liveAudioRef.current.duration > 0
+                    ? liveAudioRef.current.duration
+                    : liveMusic.duration || 0;
+                if (dur <= 0) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                isSeekingLiveRef.current = true;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+                setLiveMusicProgress(ratio);
+                setLiveMusicTime({ current: ratio * dur, duration: dur });
+              }}
+              onPointerMove={(e) => {
+                if (!isSeekingLiveRef.current) return;
+                const dur =
+                  liveAudioRef.current && Number.isFinite(liveAudioRef.current.duration) && liveAudioRef.current.duration > 0
+                    ? liveAudioRef.current.duration
+                    : liveMusic.duration || 0;
+                if (dur <= 0) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+                setLiveMusicProgress(ratio);
+                setLiveMusicTime({ current: ratio * dur, duration: dur });
+              }}
+              onPointerUp={(e) => {
+                if (!isSeekingLiveRef.current) return;
+                isSeekingLiveRef.current = false;
+                const dur =
+                  liveAudioRef.current && Number.isFinite(liveAudioRef.current.duration) && liveAudioRef.current.duration > 0
+                    ? liveAudioRef.current.duration
+                    : liveMusic.duration || 0;
+                if (dur <= 0) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+                const seekSec = ratio * dur;
+                if (liveAudioRef.current) {
+                  try {
+                    liveAudioRef.current.currentTime = seekSec;
+                  } catch {
+                    // ignore before metadata
+                  }
+                }
+                const now = Date.now();
+                const nextStartedAt = liveMusic.isPlaying ? now - seekSec * 1000 : liveMusic.startedAt;
+                lastLiveStartedAtRef.current = nextStartedAt;
+                lastLiveUpdatedAtRef.current = now;
+                onUpdateLiveMusic({
+                  ...liveMusic,
+                  startedAt: nextStartedAt,
+                  pausedAtPosition: liveMusic.isPlaying ? undefined : seekSec,
+                  updatedAt: now,
+                });
+              }}
+              onPointerCancel={() => {
+                isSeekingLiveRef.current = false;
+              }}
+              style={{ touchAction: 'none' }}
+              className="mt-1.5 h-3 flex items-center cursor-pointer group"
+            >
+              <div className="relative w-full h-[3px] rounded-full bg-black/[0.08] dark:bg-white/15 overflow-visible">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#3B82F6] via-[#7C3AED] to-[#EC4899] transition-[width] duration-75"
+                  style={{ width: `${liveMusicProgress * 100}%` }}
+                />
+                <span
+                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-white shadow ring-2 ring-[#7C3AED] opacity-90 group-hover:scale-125 transition-transform"
+                  style={{ left: `${liveMusicProgress * 100}%` }}
+                />
+              </div>
             </div>
           </motion.div>
         )}

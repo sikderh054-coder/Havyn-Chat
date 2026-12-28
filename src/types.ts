@@ -178,7 +178,7 @@ export interface NoteMusicTrack {
   clipStart?: number;
   clipDuration?: number;
   isFullTrack?: boolean;
-  source?: 'jiosaavn' | 'itunes';
+  source?: 'audius' | 'piped' | 'invidious' | 'jiosaavn' | 'itunes';
 }
 
 export type SendEffectType = 'love' | 'gift' | 'fire' | 'celebration';
@@ -192,6 +192,8 @@ export interface LiveMusicState {
   isFullTrack?: boolean;
   isPlaying: boolean;
   startedAt: number;
+  pausedAtPosition?: number;
+  updatedAt: number;
   startedBy: string;
   startedByName?: string;
   queue?: NoteMusicTrack[];

@@ -203,9 +203,10 @@ export const rtdb = {
     return data && typeof data === 'object' ? data : {};
   },
 
-  async getLiveMusic(roomId: string): Promise<LiveMusicState | null> {
+  async getLiveMusic(roomId: string, signal?: AbortSignal): Promise<LiveMusicState | null> {
     const data = await rtdbRequest<LiveMusicState>(
-      `/chats/${encodeURIComponent(roomId)}/liveMusic.json`
+      `/chats/${encodeURIComponent(roomId)}/liveMusic.json`,
+      signal ? { signal } : undefined
     );
     return data && typeof data === 'object' && data.audioUrl ? data : null;
   },
