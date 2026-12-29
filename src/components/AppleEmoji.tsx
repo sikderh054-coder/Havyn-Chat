@@ -85,3 +85,30 @@ export function AppleEmojiText({ text, emojiSize = '1.22em', className = '' }: A
 
   return <span className={className}>{parts}</span>;
 }
+
+/**
+ * Returns the emoji count (1-3) when text contains ONLY 1 to 3 emojis (plus optional whitespace),
+ * or 0 otherwise. Used to render standalone Apple emoji messages at 36px without a bubble.
+ */
+export function countStandaloneEmojis(text: string): number {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return 0;
+  const noSpace = trimmed.replace(/\s+/g, '');
+  EMOJI_REGEX.lastIndex = 0;
+  const matches = noSpace.match(EMOJI_REGEX);
+  if (!matches || matches.length < 1 || matches.length > 3) return 0;
+  if (matches.join('') !== noSpace) return 0;
+  return matches.length;
+}
+
+export function extractStandaloneEmojis(text: string): string[] {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return [];
+  const noSpace = trimmed.replace(/\s+/g, '');
+  EMOJI_REGEX.lastIndex = 0;
+  const matches = noSpace.match(EMOJI_REGEX);
+  if (!matches || matches.length < 1 || matches.length > 3) return [];
+  if (matches.join('') !== noSpace) return [];
+  return matches;
+}
+

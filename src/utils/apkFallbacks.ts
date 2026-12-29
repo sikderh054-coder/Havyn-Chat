@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import type { NoteMusicTrack } from '../types';
 
 const BYOK_KEY_STORAGE = 'havyn_ai_byok_key';
@@ -83,6 +84,20 @@ export interface HavynAiRequestPayload {
  */
 export function triggerHaptic(pattern: number | number[] = 10): void {
   try {
+    if (
+      typeof Capacitor !== 'undefined' &&
+      typeof Capacitor.isNativePlatform === 'function' &&
+      Capacitor.isNativePlatform() &&
+      typeof Capacitor.isPluginAvailable === 'function' &&
+      Capacitor.isPluginAvailable('Haptics')
+    ) {
+      Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+      return;
+    }
+  } catch {
+    // ignore native haptics bridge error
+  }
+  try {
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       navigator.vibrate(pattern);
     }
@@ -165,7 +180,7 @@ export async function callHavynAi(payload: HavynAiRequestPayload): Promise<strin
     : payload.prompt || 'Hello! Help me start a great conversation.';
 
   const directRes = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Camera, Check, Copy, LogOut, Moon, Sun } from 'lucide-react';
 import type { ChatUser } from '../types';
+import { BUILT_IN_CONTACTS } from '../data/builtInContacts';
 import { rtdb } from '../services/firebaseRtdb';
 import { compressImageUnderLimit } from '../utils/media';
 import { Avatar } from './Avatar';
@@ -62,10 +63,15 @@ export function ProfileView({
 
     try {
       if (cleanUsername !== user.username.toLowerCase()) {
-        const all = await rtdb.getAllUsers().catch(() => []);
-        const taken = all.some(
-          (u) => u.userId !== user.userId && u.username?.toLowerCase() === cleanUsername
+        const reservedBuiltIn = BUILT_IN_CONTACTS.some(
+          (b) => b.username.toLowerCase() === cleanUsername
         );
+        const all = await rtdb.getAllUsers().catch(() => []);
+        const taken =
+          reservedBuiltIn ||
+          all.some(
+            (u) => u.userId !== user.userId && u.username?.toLowerCase() === cleanUsername
+          );
         if (taken) {
           setUsernameError('That @username is already taken.');
           setSaving(false);
@@ -118,7 +124,7 @@ export function ProfileView({
   };
 
   return (
-    <div className="h-full w-full overflow-y-auto no-scrollbar bg-white dark:bg-black text-neutral-950 dark:text-white px-5 pt-6 pb-28">
+    <div className="h-full w-full overflow-y-auto no-scrollbar ambient-canvas text-[#0D1017] dark:text-[#F5F7FF] px-5 pt-[max(env(safe-area-inset-top),28px)] pb-[calc(max(env(safe-area-inset-bottom),12px)+96px)]">
       <div className="max-w-lg mx-auto">
         <div className="flex items-center justify-between mb-6">
           <h1 className="font-display text-2xl font-bold tracking-tight">Profile</h1>

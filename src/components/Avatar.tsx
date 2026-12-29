@@ -74,8 +74,8 @@ export function Avatar({
   return (
     <div className={`relative inline-flex shrink-0 rounded-full ${SIZE_MAP[size]} ${className}`}>
       {showRing && !isHavynAi ? (
-        <div className="w-full h-full rounded-full p-[2.2px] bg-gradient-to-tr from-[#FF5E9C] via-[#A855F7] to-[#38BDF8]">
-          <div className="w-full h-full rounded-full p-[2px] bg-white dark:bg-black">
+        <div className="w-full h-full rounded-full p-[2px] bg-gradient-to-tr from-[#38BDF8] via-[#2563EB] to-[#6366F1] shadow-[0_0_12px_rgba(56,189,248,0.28)]">
+          <div className="w-full h-full rounded-full p-[2px] bg-[#F4F6FA] dark:bg-[#050508]">
             {inner}
           </div>
         </div>
@@ -84,7 +84,7 @@ export function Avatar({
       )}
       {isHavynAi ? (
         <span
-          className={`absolute -bottom-0.5 -right-0.5 rounded-full bg-gradient-to-r from-[#0EA5E9] via-[#6366F1] to-[#10B981] text-white font-display font-extrabold leading-none tracking-[0.04em] border-white dark:border-[#050507] shadow-[0_2px_8px_rgba(56,189,248,0.45)] ${AI_BADGE_MAP[size]}`}
+          className={`absolute -bottom-0.5 -right-0.5 rounded-full bg-gradient-to-r from-[#2563EB] to-[#4F46E5] text-white font-display font-bold leading-none tracking-[0.04em] border-[#F4F6FA] dark:border-[#050508] ${AI_BADGE_MAP[size]}`}
           title="Verified Havyn AI"
         >
           AI
@@ -92,7 +92,7 @@ export function Avatar({
       ) : (
         active && (
           <span
-            className={`absolute bottom-0 right-0 rounded-full bg-[#30D158] border-white dark:border-black ${DOT_MAP[size]}`}
+            className={`absolute bottom-0 right-0 rounded-full bg-[#30D158] border-[#F4F6FA] dark:border-[#050508] ${DOT_MAP[size]}`}
             title="Active now"
           />
         )

@@ -56,7 +56,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[200] bg-white dark:bg-black text-neutral-900 dark:text-white flex flex-col items-center justify-between px-6 py-12 select-none">
+    <div className="fixed inset-0 z-[200] bg-white dark:bg-black text-neutral-900 dark:text-white flex flex-col items-center justify-between px-6 pt-[max(env(safe-area-inset-top),32px)] pb-[max(env(safe-area-inset-bottom),24px)] select-none">
       <div className="flex flex-col items-center mt-6">
         {userAvatar ? (
           <img

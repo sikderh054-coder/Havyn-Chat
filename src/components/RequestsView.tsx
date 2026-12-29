@@ -43,7 +43,7 @@ export function RequestsView({
   const isEmpty = requests.length === 0 && restrictedItems.length === 0;
 
   return (
-    <div className="h-full w-full overflow-y-auto no-scrollbar bg-white dark:bg-black text-neutral-950 dark:text-white px-4 pt-safe pb-24">
+    <div className="h-full w-full overflow-y-auto no-scrollbar ambient-canvas text-[#0D1017] dark:text-[#F5F7FF] px-4 pt-[max(env(safe-area-inset-top),28px)] pb-[calc(max(env(safe-area-inset-bottom),12px)+96px)]">
       <div className="pt-3 pb-3 flex items-center justify-between">
         <h1 className="font-display text-2xl font-bold tracking-tight">Requests</h1>
         <span className="text-xs font-mono-tabular text-neutral-400 dark:text-[#A1A1AA]">

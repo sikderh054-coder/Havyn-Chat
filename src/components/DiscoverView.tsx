@@ -49,7 +49,7 @@ export function DiscoverView({
   };
 
   return (
-    <div className="h-full w-full overflow-y-auto no-scrollbar bg-white dark:bg-black text-neutral-950 dark:text-white px-5 pt-6 pb-28">
+    <div className="h-full w-full overflow-y-auto no-scrollbar ambient-canvas text-[#0D1017] dark:text-[#F5F7FF] px-5 pt-[max(env(safe-area-inset-top),28px)] pb-[calc(max(env(safe-area-inset-bottom),12px)+96px)]">
       <div className="max-w-xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <h1 className="font-display text-2xl font-bold tracking-tight">Discover & Requests</h1>

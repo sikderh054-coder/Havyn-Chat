@@ -68,6 +68,34 @@ if (!fs.existsSync(manifestPath)) {
 }
 
 let manifest = fs.readFileSync(manifestPath, 'utf8');
+
+const requiredPermissions = [
+  'android.permission.INTERNET',
+  'android.permission.POST_NOTIFICATIONS',
+  'android.permission.WAKE_LOCK',
+  'android.permission.VIBRATE',
+  'android.permission.RECEIVE_BOOT_COMPLETED',
+  'android.permission.USE_FULL_SCREEN_INTENT',
+  'android.permission.FOREGROUND_SERVICE',
+  'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+  'android.permission.RECORD_AUDIO',
+  'android.permission.MODIFY_AUDIO_SETTINGS',
+];
+
+const missingPerms = requiredPermissions.filter(
+  (perm) => !manifest.includes(`android:name="${perm}"`)
+);
+if (missingPerms.length > 0) {
+  const permBlock = missingPerms
+    .map((perm) => `    <uses-permission android:name="${perm}" />`)
+    .join('\n');
+  if (manifest.includes('<application')) {
+    manifest = manifest.replace('<application', `${permBlock}\n\n    <application`);
+  } else {
+    manifest = manifest.replace('</manifest>', `${permBlock}\n</manifest>`);
+  }
+}
+
 manifest = manifest.replace(/\s+android:hardwareAccelerated="[^"]*"/g, '');
 manifest = manifest.replace(/\s+android:largeHeap="[^"]*"/g, '');
 manifest = manifest.replace(
@@ -85,7 +113,7 @@ if (!manifest.includes('firebase_messaging_auto_init_enabled')) {
 }
 
 fs.writeFileSync(manifestPath, manifest, 'utf8');
-console.log('[harden-android] Updated AndroidManifest.xml (hardwareAccelerated, largeHeap, safe Firebase meta-data)');
+console.log('[harden-android] Updated AndroidManifest.xml (permissions, hardwareAccelerated, largeHeap, safe Firebase meta-data)');
 
 // 4. Locate and harden MainActivity.java with onRenderProcessGone recovery + renderer priority
 function findMainActivity(dir) {
@@ -114,33 +142,96 @@ const packageName = pkgMatch ? pkgMatch[1] : 'com.havyn.chat';
 
 const hardenedMainActivity = `package ${packageName};
 
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.util.Log;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebChromeClient;
 import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
     private static final String TAG = "HavynMainActivity";
+    private static final int REQUEST_RECORD_AUDIO_CODE = 1001;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        ensureAudioCapturePermission();
         hardenWebView();
+    }
+
+    private void ensureAudioCapturePermission() {
+        try {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(
+                    this,
+                    new String[]{Manifest.permission.RECORD_AUDIO},
+                    REQUEST_RECORD_AUDIO_CODE
+                );
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Runtime audio permission check skipped: " + t.getMessage());
+        }
     }
 
     private void hardenWebView() {
         try {
             if (getBridge() == null) return;
             WebView webView = getBridge().getWebView();
-            if (webView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (webView != null) {
                 try {
-                    webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+                    webView.addJavascriptInterface(new HavynNativeBridge(), "HavynNative");
                 } catch (Throwable ignored) {}
+                try {
+                    webView.setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
+                        @Override
+                        public void onPermissionRequest(final PermissionRequest request) {
+                            if (request == null) return;
+                            boolean wantsAudio = false;
+                            String[] resources = request.getResources();
+                            if (resources != null) {
+                                for (String res : resources) {
+                                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                                        wantsAudio = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (wantsAudio) {
+                                ensureAudioCapturePermission();
+                                runOnUiThread(() -> {
+                                    try {
+                                        request.grant(request.getResources());
+                                    } catch (Throwable ignored) {}
+                                });
+                                return;
+                            }
+                            super.onPermissionRequest(request);
+                        }
+                    });
+                } catch (Throwable t) {
+                    Log.w(TAG, "WebChromeClient audio hook skipped: " + t.getMessage());
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    try {
+                        webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+                    } catch (Throwable ignored) {}
+                }
             }
             getBridge().addWebViewListener(new WebViewListener() {
                 @Override
@@ -157,6 +248,34 @@ public class MainActivity extends BridgeActivity {
             });
         } catch (Throwable t) {
             Log.w(TAG, "WebView hardening skipped: " + t.getMessage());
+        }
+    }
+
+    private final class HavynNativeBridge {
+        @JavascriptInterface
+        public void requestIgnoreBatteryOptimizations() {
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                        String pkg = getPackageName();
+                        if (pm != null && !pm.isIgnoringBatteryOptimizations(pkg)) {
+                            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                            intent.setData(Uri.parse("package:" + pkg));
+                            startActivity(intent);
+                        } else {
+                            Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                            startActivity(intent);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    try {
+                        Intent fallback = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                        fallback.setData(Uri.parse("package:" + getPackageName()));
+                        startActivity(fallback);
+                    } catch (Throwable ignored2) {}
+                }
+            });
         }
     }
 }

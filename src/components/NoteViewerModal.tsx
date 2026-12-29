@@ -284,7 +284,7 @@ export function NoteViewerModal({
         </div>
 
         {/* Header Row */}
-        <div className="relative z-10 px-4 pt-safe h-14 flex items-center justify-between shrink-0">
+        <div className="relative z-10 px-4 pt-[max(env(safe-area-inset-top),28px)] min-h-[76px] pb-2 flex items-center justify-between shrink-0">
           <div className="min-w-0">
             <p className="font-display text-[15px] font-bold truncate">
               {isOwnNote ? 'Your note' : user.fullName}
@@ -471,7 +471,7 @@ export function NoteViewerModal({
         </div>
 
         {/* Docked Bottom Reply & Quick Reactions Bar */}
-        <div className="relative z-20 px-3.5 pt-2.5 pb-safe border-t border-black/[0.06] dark:border-white/10 bg-white dark:bg-[#14161B] shrink-0">
+        <div className="relative z-20 px-3.5 pt-2.5 pb-[max(env(safe-area-inset-bottom),12px)] border-t border-black/[0.06] dark:border-white/10 bg-white dark:bg-[#14161B] shrink-0">
           {isOwnNote ? (
             <button
               type="button"
@@ -543,7 +543,7 @@ export function NoteViewerModal({
             <button
               type="button"
               onClick={() => setExpandedMedia(null)}
-              className="absolute top-5 right-5 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer"
+              className="absolute top-[max(env(safe-area-inset-top),28px)] right-5 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>

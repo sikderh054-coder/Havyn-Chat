@@ -88,16 +88,16 @@ export function VoiceNoteBubble({ src, duration = 0, isMe }: VoiceNoteBubbleProp
         type="button"
         onClick={togglePlay}
         aria-label={playing ? 'Pause voice note' : 'Play voice note'}
-        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 active:scale-90 transition-transform cursor-pointer ${
+        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-[0.96] transition-transform cursor-pointer ${
           isMe
-            ? 'bg-white/25 text-white hover:bg-white/35'
-            : 'bg-[#007AFF] text-white hover:bg-[#0066D6]'
+            ? 'bg-white/22 text-white hover:bg-white/30'
+            : 'bg-[#0084FF] dark:bg-[#3797F0] text-white hover:brightness-95'
         }`}
       >
         {playing ? (
-          <Pause className="w-3.5 h-3.5 fill-current" />
+          <Pause className="w-3.5 h-3.5 fill-current" strokeWidth={1.75} />
         ) : (
-          <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+          <Play className="w-3.5 h-3.5 fill-current ml-0.5" strokeWidth={1.75} />
         )}
       </button>
 
@@ -113,17 +113,17 @@ export function VoiceNoteBubble({ src, duration = 0, isMe }: VoiceNoteBubbleProp
                   active
                     ? isMe
                       ? 'bg-white'
-                      : 'bg-[#007AFF]'
+                      : 'bg-[#0084FF] dark:bg-[#3797F0]'
                     : isMe
-                      ? 'bg-white/40'
-                      : 'bg-neutral-300 dark:bg-white/25'
+                      ? 'bg-white/38'
+                      : 'bg-black/15 dark:bg-white/22'
                 }`}
                 style={{ height: `${h}px` }}
               />
             );
           })}
         </div>
-        <div className="flex items-center justify-between text-[10px] font-mono-tabular opacity-80 leading-none">
+        <div className={`flex items-center justify-between text-[11px] font-mono-tabular leading-none ${isMe ? 'text-white/80' : 'text-[#737373] dark:text-[#8E8E93]'}`}>
           <span>{formatDuration(playing || currentTime > 0 ? currentTime : totalTime || duration)}</span>
         </div>
       </div>
@@ -132,10 +132,10 @@ export function VoiceNoteBubble({ src, duration = 0, isMe }: VoiceNoteBubbleProp
         type="button"
         onClick={cycleSpeed}
         aria-label="Toggle playback speed"
-        className={`h-6 min-w-[34px] px-1.5 rounded-full text-[10.5px] font-bold font-mono-tabular shrink-0 active:scale-90 transition-all cursor-pointer ${
+        className={`h-6 min-w-[34px] px-1.5 rounded-full text-[10.5px] font-semibold font-mono-tabular shrink-0 active:scale-[0.96] transition-all cursor-pointer ${
           isMe
-            ? 'bg-white/22 text-white hover:bg-white/32'
-            : 'bg-black/[0.08] dark:bg-white/15 text-neutral-800 dark:text-white hover:bg-black/[0.14]'
+            ? 'bg-white/20 text-white hover:bg-white/28'
+            : 'bg-black/[0.06] dark:bg-white/12 text-[#0F0F0F] dark:text-[#F5F5F7]'
         }`}
       >
         {speed}x

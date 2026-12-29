@@ -301,3 +301,60 @@ export function stopRingtone(): void {
   }
   activeRingNodes = [];
 }
+
+let ringbackTimer: number | null = null;
+let ringbackNodes: AudioNode[] = [];
+
+function playRingbackPulse(): void {
+  const ctx = getAudioContext(true);
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  // Soft warm harmonic FaceTime-inspired chime pulse (C5 + G5 gentle shimmer)
+  const notes = [
+    { freq: 523.25, peak: 0.022, delay: 0, dur: 0.95 },
+    { freq: 783.99, peak: 0.014, delay: 0.08, dur: 0.95 },
+  ];
+  for (const note of notes) {
+    const t0 = now + note.delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(note.freq, t0);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(note.peak, t0 + 0.12);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + note.dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    ringbackNodes.push(osc, gain);
+    osc.start(t0);
+    osc.stop(t0 + note.dur + 0.06);
+  }
+}
+
+/** Play a soft, warm harmonic outgoing call ringback pulse immediately on user tap */
+export function startRingbackTone(): void {
+  if (ringbackTimer !== null) return;
+  playRingbackPulse();
+  ringbackTimer = window.setInterval(() => {
+    playRingbackPulse();
+  }, 2600);
+}
+
+/** Stop the outgoing call ringback tone immediately */
+export function stopRingbackTone(): void {
+  if (ringbackTimer !== null) {
+    window.clearInterval(ringbackTimer);
+    ringbackTimer = null;
+  }
+  for (const node of ringbackNodes) {
+    try {
+      if ('stop' in node && typeof (node as OscillatorNode).stop === 'function') {
+        (node as OscillatorNode).stop();
+      }
+      node.disconnect();
+    } catch {
+      // ignore already stopped/disconnected node
+    }
+  }
+  ringbackNodes = [];
+}

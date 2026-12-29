@@ -685,7 +685,7 @@ export function NoteComposer({ user, friends = [], onShare, onClose }: NoteCompo
       />
 
       {/* Sticky Header with Top Color-Wheel Aura Toggle */}
-      <header className="relative z-20 h-12 shrink-0 flex items-center justify-between px-3 liquid-glass-bar border-b">
+      <header className="relative z-20 pt-[max(env(safe-area-inset-top),28px)] min-h-[74px] pb-2 shrink-0 flex items-center justify-between px-3 liquid-glass-bar border-b">
         <button
           type="button"
           onClick={() => {
@@ -1326,7 +1326,7 @@ export function NoteComposer({ user, friends = [], onShare, onClose }: NoteCompo
       </div>
 
       {/* Fixed Bottom Share Footer */}
-      <footer className="relative z-20 px-4 py-2.5 pb-safe border-t flex items-center justify-between shrink-0 liquid-glass-bar">
+      <footer className="relative z-20 px-4 pt-2.5 pb-[max(env(safe-area-inset-bottom),12px)] border-t flex items-center justify-between shrink-0 liquid-glass-bar">
         <button
           type="button"
           onClick={() => setAudienceIdx((i) => (i + 1) % AUDIENCE_OPTIONS.length)}
@@ -1362,7 +1362,7 @@ export function NoteComposer({ user, friends = [], onShare, onClose }: NoteCompo
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 30, stiffness: 360 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-t-3xl bg-white dark:bg-[#181A20] border-t border-slate-200 dark:border-white/15 p-5 pb-safe"
+              className="w-full max-w-md rounded-t-3xl bg-white dark:bg-[#181A20] border-t border-slate-200 dark:border-white/15 px-5 pt-5 pb-[calc(max(env(safe-area-inset-bottom),12px)+8px)]"
             >
               <div className="w-10 h-1 rounded-full bg-neutral-300 dark:bg-white/20 mx-auto mb-4" />
               <h3 className="font-display text-base font-bold text-neutral-950 dark:text-white mb-3">

@@ -2,6 +2,7 @@ import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Camera, Moon, ShieldCheck, Sun } from 'lucide-react';
 import type { ChatUser } from '../types';
+import { BUILT_IN_CONTACTS } from '../data/builtInContacts';
 import { rtdb } from '../services/firebaseRtdb';
 import { Avatar } from './Avatar';
 import {
@@ -51,7 +52,18 @@ export function AuthScreen({ darkMode, onToggleTheme, onAuthenticated }: AuthScr
   const handleFinishStep2 = async (useAvatar: boolean) => {
     if (!pendingUser) return;
     setSubmitting(true);
+    setError(null);
     try {
+      const latestUsers = await rtdb.getAllUsers();
+      const handleLower = pendingUser.username.toLowerCase();
+      const takenNow =
+        BUILT_IN_CONTACTS.some((b) => b.username.toLowerCase() === handleLower) ||
+        latestUsers.some((u) => u.username?.toLowerCase() === handleLower);
+      if (takenNow) {
+        setError(`@${pendingUser.username} was just taken. Please go back and choose another handle.`);
+        setSubmitting(false);
+        return;
+      }
       const finalUser: ChatUser = {
         ...pendingUser,
         avatar: useAvatar && avatarPreview ? avatarPreview : '',
@@ -124,7 +136,10 @@ export function AuthScreen({ darkMode, onToggleTheme, onAuthenticated }: AuthScr
         ]);
         onAuthenticated(updated);
       } else {
-        if (matched) {
+        const reservedBuiltIn = BUILT_IN_CONTACTS.some(
+          (b) => b.username.toLowerCase() === normalizedUsername
+        );
+        if (matched || reservedBuiltIn) {
           setError(`@${normalizedUsername} is already taken. Sign in or pick another handle.`);
           setSubmitting(false);
           return;
@@ -160,7 +175,7 @@ export function AuthScreen({ darkMode, onToggleTheme, onAuthenticated }: AuthScr
   };
 
   return (
-    <div className="min-h-full w-full flex flex-col justify-between ambient-canvas text-[#0F172A] dark:text-[#F8FAFC] px-6 py-8 overflow-y-auto">
+    <div className="min-h-full w-full flex flex-col justify-between ambient-canvas text-[#0F172A] dark:text-[#F8FAFC] px-6 pt-[max(env(safe-area-inset-top),28px)] pb-[max(env(safe-area-inset-bottom),20px)] overflow-y-auto">
       {/* Top Bar */}
       <div className="w-full max-w-md mx-auto flex items-center justify-between">
         <div className="flex items-center gap-2.5">

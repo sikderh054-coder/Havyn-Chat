@@ -389,10 +389,71 @@ export const rtdb = {
 
   async saveFcmToken(userId: string, token: string): Promise<void> {
     if (!userId || !token) return;
-    await rtdbRequest(`/users/${APP_ID}/${encodeURIComponent(userId)}/fcmToken.json`, {
-      method: 'PUT',
-      body: JSON.stringify(token),
-    });
+    await Promise.allSettled([
+      rtdbRequest(`/users/${APP_ID}/${encodeURIComponent(userId)}/fcmToken.json`, {
+        method: 'PUT',
+        body: JSON.stringify(token),
+      }),
+      rtdbRequest(`/users/${encodeURIComponent(userId)}/pushToken.json`, {
+        method: 'PUT',
+        body: JSON.stringify(token),
+      }),
+    ]);
+  },
+
+  async savePushTokens(
+    userId: string,
+    tokens: { pushToken?: string; oneSignalId?: string }
+  ): Promise<void> {
+    if (!userId) return;
+    const ops: Promise<unknown>[] = [];
+    if (tokens.pushToken) {
+      ops.push(
+        rtdbRequest(`/users/${encodeURIComponent(userId)}/pushToken.json`, {
+          method: 'PUT',
+          body: JSON.stringify(tokens.pushToken),
+        })
+      );
+      ops.push(
+        rtdbRequest(`/users/${APP_ID}/${encodeURIComponent(userId)}/fcmToken.json`, {
+          method: 'PUT',
+          body: JSON.stringify(tokens.pushToken),
+        })
+      );
+    }
+    if (tokens.oneSignalId) {
+      ops.push(
+        rtdbRequest(`/users/${encodeURIComponent(userId)}/oneSignalId.json`, {
+          method: 'PUT',
+          body: JSON.stringify(tokens.oneSignalId),
+        })
+      );
+      ops.push(
+        rtdbRequest(`/users/${APP_ID}/${encodeURIComponent(userId)}/oneSignalId.json`, {
+          method: 'PUT',
+          body: JSON.stringify(tokens.oneSignalId),
+        })
+      );
+    }
+    if (ops.length > 0) await Promise.allSettled(ops);
+  },
+
+  async getUserPushTargets(
+    userId: string
+  ): Promise<{ pushToken?: string; oneSignalId?: string }> {
+    if (!userId) return {};
+    const [rootData, appData] = await Promise.all([
+      rtdbRequest<{ pushToken?: string; oneSignalId?: string }>(
+        `/users/${encodeURIComponent(userId)}.json`
+      ).catch(() => null),
+      rtdbRequest<{ fcmToken?: string; pushToken?: string; oneSignalId?: string }>(
+        `/users/${APP_ID}/${encodeURIComponent(userId)}.json`
+      ).catch(() => null),
+    ]);
+    return {
+      pushToken: rootData?.pushToken || appData?.pushToken || appData?.fcmToken || undefined,
+      oneSignalId: rootData?.oneSignalId || appData?.oneSignalId || undefined,
+    };
   },
 
   async saveAdminRegistryUser(
@@ -413,7 +474,7 @@ export const rtdb = {
     }
     const displayName = user.name || user.fullName || user.username || registryId;
     await rtdbRequest(`/users/${APP_ID}/${encodeURIComponent(registryId)}.json`, {
-      method: 'PUT',
+      method: 'PATCH',
       body: JSON.stringify({
         appId: APP_ID,
         userId: registryId,
