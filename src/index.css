@@ -658,6 +658,22 @@ input[type="range"].brush-slider::-webkit-slider-thumb {
   animation: dustFloat 12s ease-in-out infinite;
 }
 
+@keyframes msgSlideIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.msg-enter-anim {
+  will-change: transform, opacity;
+  animation: msgSlideIn 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-soft-float,
   .animate-slow-spin,
@@ -673,7 +689,8 @@ input[type="range"].brush-slider::-webkit-slider-thumb {
   .anim-sakura-a,
   .anim-sakura-b,
   .anim-star-twinkle,
-  .anim-dust-float {
+  .anim-dust-float,
+  .msg-enter-anim {
     animation: none;
   }
 }

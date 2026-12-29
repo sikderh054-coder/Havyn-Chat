@@ -234,9 +234,17 @@ export function ChatRoom({
     lockedAxis: 'none' | 'x' | 'y';
   } | null>(null);
   const swipeOffsetRef = useRef(0);
+  const swipeHapticFiredRef = useRef(false);
+  const swipeBubbleRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const swipeReplyIconRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const swipeTimeRailRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const activeTouchRef = useRef(false);
-  const [swipingId, setSwipingId] = useState<string | null>(null);
-  const [swipeOffset, setSwipeOffset] = useState(0);
+  const knownMsgIdsRef = useRef<Set<string>>(new Set());
+  const knownMsgRoomRef = useRef<string>('');
+  if (knownMsgRoomRef.current !== roomId) {
+    knownMsgRoomRef.current = roomId;
+    knownMsgIdsRef.current = new Set(messages.map((m) => m.id));
+  }
 
   // Voice Note recording & audition preview before sending
   const [recording, setRecording] = useState(false);
@@ -425,28 +433,38 @@ export function ChatRoom({
     return () => ro.disconnect();
   }, [roomId, snapToBottom]);
 
-  // Auto-scroll smoothly on new messages & trigger subtle haptic feedback on incoming messages
+  // Keep known message IDs synced after render so only newly sent/received bubbles play entrance slide-in
+  useEffect(() => {
+    for (const m of messages) {
+      knownMsgIdsRef.current.add(m.id);
+    }
+  }, [messages]);
+
+  // Auto-scroll in 0ms on new messages & trigger subtle haptic feedback on incoming messages
   useEffect(() => {
     if (messages.length > prevMsgCountRef.current) {
       const latest = messages[messages.length - 1];
       if (latest && latest.senderId !== currentUser.userId && latest.type !== 'call') {
         triggerHaptic(8);
       }
+      prevMsgCountRef.current = messages.length;
+      if (latest?.senderId === currentUser.userId || isNearBottomRef.current || messages.length <= 1) {
+        window.requestAnimationFrame(() => snapToBottom('instant'));
+      }
+      return;
     }
     prevMsgCountRef.current = messages.length;
     if (isNearBottomRef.current || messages.length <= 1) {
-      snapToBottom('smooth');
+      window.requestAnimationFrame(() => snapToBottom('instant'));
     }
-  }, [messages.length, isPartnerTyping, currentUser.userId, snapToBottom]);
+  }, [messages.length, isPartnerTyping, currentUser.userId, snapToBottom, messages]);
 
-  // Smooth auto-scroll whenever Emoji/Sticker/GIF drawer or mobile soft keyboard opens
+  // Instant scroll whenever Emoji/Sticker/GIF drawer opens
   useEffect(() => {
     if (!showEmojiPicker) return;
-    const t = window.setTimeout(() => {
-      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, 120);
-    return () => window.clearTimeout(t);
-  }, [showEmojiPicker]);
+    const raf = window.requestAnimationFrame(() => snapToBottom('instant'));
+    return () => window.cancelAnimationFrame(raf);
+  }, [showEmojiPicker, snapToBottom]);
 
   useEffect(() => {
     const vv = window.visualViewport;
@@ -457,7 +475,7 @@ export function ChatRoom({
       if (!el) return;
       const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
       if (dist < 280) {
-        window.setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
+        window.requestAnimationFrame(() => snapToBottom('instant'));
       }
     };
     if (vv) {
@@ -481,7 +499,7 @@ export function ChatRoom({
         Keyboard.addListener('keyboardWillShow', (info) => {
           if (disposed) return;
           setKeyboardOffset(Math.max(0, info?.keyboardHeight || 0));
-          window.setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
+          window.requestAnimationFrame(() => snapToBottom('instant'));
         })
           .then((h) => {
             if (disposed) h.remove().catch(() => {});
@@ -751,9 +769,9 @@ export function ChatRoom({
       setShowEmojiPicker(false);
       setShowEffectsBar(false);
       notifyTyping(false);
-      requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+      window.requestAnimationFrame(() => snapToBottom('instant'));
     },
-    [editingMsg, isVanish, notifyTyping, onDraftChange, onEditMessage, onSendMessage, replyTo]
+    [editingMsg, isVanish, notifyTyping, onDraftChange, onEditMessage, onSendMessage, replyTo, snapToBottom]
   );
 
   const handleSendQuickReaction = useCallback(() => {
@@ -792,7 +810,7 @@ export function ChatRoom({
       setReplyTo(null);
       setShowPlusMenu(false);
       showToast(`Shared ${file.name}`);
-      requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+      window.requestAnimationFrame(() => snapToBottom('instant'));
     };
     reader.onerror = () => showToast('Could not read selected file');
     reader.readAsDataURL(file);
@@ -824,9 +842,9 @@ export function ChatRoom({
       setShowEmojiPicker(false);
       setShowEffectsBar(false);
       notifyTyping(false);
-      requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+      window.requestAnimationFrame(() => snapToBottom('instant'));
     },
-    [isVanish, notifyTyping, onSendMessage, replyTo]
+    [isVanish, notifyTyping, onSendMessage, replyTo, snapToBottom]
   );
 
   const handleSendGif = (url: string, title?: string) => {
@@ -840,7 +858,7 @@ export function ChatRoom({
     });
     setReplyTo(null);
     setShowEmojiPicker(false);
-    requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+    window.requestAnimationFrame(() => snapToBottom('instant'));
   };
 
   const handleSendSticker = (url: string, title?: string) => {
@@ -854,7 +872,7 @@ export function ChatRoom({
     });
     setReplyTo(null);
     setShowEmojiPicker(false);
-    requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+    window.requestAnimationFrame(() => snapToBottom('instant'));
   };
 
   const handleImagePick = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -890,7 +908,7 @@ export function ChatRoom({
     showToast(pendingPhoto.viewOnce ? `Sent view-once photo (${kb}KB)` : `Sent image (${kb}KB)`);
     setPendingPhoto(null);
     setReplyTo(null);
-    requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+    window.requestAnimationFrame(() => snapToBottom('instant'));
   };
 
   const handleCreatePoll = () => {
@@ -916,7 +934,7 @@ export function ChatRoom({
     setPollQuestion('');
     setPollOptions(['', '']);
     setShowPollCreator(false);
-    requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+    window.requestAnimationFrame(() => snapToBottom('instant'));
   };
 
   const handleWallpaperPick = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -1040,7 +1058,7 @@ export function ChatRoom({
     });
     setPendingVoiceNote(null);
     setReplyTo(null);
-    requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+    window.requestAnimationFrame(() => snapToBottom('instant'));
   };
 
   const handleSendSecretLock = async () => {
@@ -1068,7 +1086,7 @@ export function ChatRoom({
     setSecretQuestion('');
     setSecretAnswer('');
     setSecretText('');
-    requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+    window.requestAnimationFrame(() => snapToBottom('instant'));
   };
 
   const handleTryUnlockSecret = async () => {
@@ -1169,11 +1187,12 @@ export function ChatRoom({
     }
   };
 
-  // Native Touch & Mouse Swipe-to-Reply, Double-Tap Heart & Long-Press Menu
+  // Native Touch & Mouse Swipe-to-Reply (120fps ref-driven), Double-Tap Heart & Long-Press Menu
   const beginSwipe = (clientX: number, clientY: number, msg: ChatMessage, isMe: boolean) => {
     if (msg.unsent || msg.type === 'call') return;
     swipeStartRef.current = { id: msg.id, x: clientX, y: clientY, isMe, lockedAxis: 'none' };
     swipeOffsetRef.current = 0;
+    swipeHapticFiredRef.current = false;
     if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
     longPressTimerRef.current = window.setTimeout(() => {
       triggerHaptic(18);
@@ -1282,12 +1301,54 @@ export function ChatRoom({
     }
     if (start.lockedAxis !== 'x') return;
 
-    // Right swipe (dx > 0) = Swipe-to-Reply. Left swipe (dx < 0) = reveal Bangladesh Time.
-    const clamped = Math.max(-78, Math.min(74, dx * 0.85));
-    if (Math.abs(clamped) > 2) {
-      swipeOffsetRef.current = clamped;
-      setSwipingId(msg.id);
-      setSwipeOffset(clamped);
+    // Right swipe (dx > 0) = Instagram/Messenger Swipe-to-Reply with rubber-band resistance after 65px.
+    // Left swipe (dx < 0) = Reveal exact Bangladesh Time.
+    let clamped = 0;
+    if (dx > 0) {
+      const resisted = dx <= 65 ? dx : 65 + (dx - 65) * 0.28;
+      clamped = Math.min(96, resisted);
+    } else {
+      clamped = Math.max(-78, dx * 0.85);
+    }
+
+    if (Math.abs(clamped) <= 2) return;
+    swipeOffsetRef.current = clamped;
+
+    const bubbleEl = swipeBubbleRefs.current[msg.id];
+    if (bubbleEl) {
+      bubbleEl.style.transition = 'none';
+      bubbleEl.style.transform = `translate3d(${clamped.toFixed(1)}px, 0, 0)`;
+    }
+
+    const iconEl = swipeReplyIconRefs.current[msg.id];
+    if (iconEl) {
+      if (clamped > 4) {
+        const progress = Math.min(1, clamped / 56);
+        const scale = 0.5 + progress * 0.5;
+        const opacity = Math.min(1, (clamped - 4) / 20);
+        const isReady = clamped >= 56;
+        iconEl.style.transition = 'none';
+        iconEl.style.opacity = opacity.toFixed(3);
+        iconEl.style.transform = `translate3d(${Math.min(10, clamped * 0.14).toFixed(1)}px, -50%, 0) scale(${scale.toFixed(3)})`;
+        iconEl.setAttribute('data-ready', isReady ? 'true' : 'false');
+        if (isReady && !swipeHapticFiredRef.current) {
+          swipeHapticFiredRef.current = true;
+          triggerLightHaptic();
+        }
+      } else {
+        iconEl.style.opacity = '0';
+        iconEl.setAttribute('data-ready', 'false');
+      }
+    }
+
+    const timeRailEl = swipeTimeRailRefs.current[msg.id];
+    if (timeRailEl && timeRevealMsgId !== msg.id) {
+      if (clamped < -14) {
+        timeRailEl.style.transition = 'none';
+        timeRailEl.style.opacity = Math.min(1, Math.abs(clamped) / 42).toFixed(3);
+      } else {
+        timeRailEl.style.opacity = '0';
+      }
     }
   };
 
@@ -1296,14 +1357,27 @@ export function ChatRoom({
     const start = swipeStartRef.current;
     const finalOffset = swipeOffsetRef.current;
 
-    if (start && start.id === msg.id && finalOffset > 40) {
-      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-        try {
-          navigator.vibrate(14);
-        } catch {
-          // ignore
-        }
-      }
+    const bubbleEl = swipeBubbleRefs.current[msg.id];
+    const iconEl = swipeReplyIconRefs.current[msg.id];
+    const timeRailEl = swipeTimeRailRefs.current[msg.id];
+    const willLatchTime = Boolean(start && start.id === msg.id && finalOffset < -30);
+
+    if (bubbleEl && !willLatchTime) {
+      bubbleEl.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+      bubbleEl.style.transform = 'translate3d(0px, 0, 0)';
+    }
+    if (iconEl) {
+      iconEl.style.transition = 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease-out';
+      iconEl.style.opacity = '0';
+      iconEl.style.transform = 'translate3d(0px, -50%, 0) scale(0.5)';
+      iconEl.setAttribute('data-ready', 'false');
+    }
+    if (timeRailEl && !willLatchTime && timeRevealMsgId !== msg.id) {
+      timeRailEl.style.transition = 'opacity 160ms ease-out';
+      timeRailEl.style.opacity = '0';
+    }
+
+    if (start && start.id === msg.id && finalOffset >= 56) {
       setReplyTo({
         messageId: msg.id,
         senderId: msg.senderId,
@@ -1312,8 +1386,8 @@ export function ChatRoom({
         type: msg.type,
       });
       setActionMsgId(null);
-      window.setTimeout(() => chatInputRef.current?.focus(), 60);
-    } else if (start && start.id === msg.id && finalOffset < -30) {
+      window.requestAnimationFrame(() => chatInputRef.current?.focus());
+    } else if (willLatchTime) {
       if (timeRevealTimerRef.current) window.clearTimeout(timeRevealTimerRef.current);
       setTimeRevealMsgId(msg.id);
       timeRevealTimerRef.current = window.setTimeout(() => {
@@ -1333,8 +1407,7 @@ export function ChatRoom({
 
     swipeStartRef.current = null;
     swipeOffsetRef.current = 0;
-    setSwipingId(null);
-    setSwipeOffset(0);
+    swipeHapticFiredRef.current = false;
   };
 
   const handleTouchStart = (e: ReactTouchEvent, msg: ChatMessage, isMe: boolean) => {
@@ -1633,18 +1706,14 @@ export function ChatRoom({
         />
       )}
 
-      {/* Floating Apple Liquid Glass Pill Header (Identical capsule in Light & Dark Modes) */}
+      {/* Floating Apple Liquid Glass Pill Header (Zero-Blur 120fps WebView) */}
       <header
-        style={{
-          backdropFilter: 'blur(24px)',
-          WebkitBackdropFilter: 'blur(24px)',
-        }}
-        className={`relative z-30 shrink-0 mx-3 mt-[max(env(safe-area-inset-top),28px)] px-3 py-2 rounded-full flex items-center justify-between gap-2 backdrop-blur-2xl ${
+        className={`relative z-30 shrink-0 mx-3 mt-[max(env(safe-area-inset-top),28px)] px-3 py-2 rounded-full flex items-center justify-between gap-2 ${
           isVanish
-            ? 'bg-[#0D0E14]/90 border border-white/[0.12] text-white shadow-[0_12px_32px_rgba(0,0,0,0.55)]'
+            ? 'bg-[#0D0E14]/94 border border-white/[0.14] text-white shadow-[0_12px_32px_rgba(0,0,0,0.55)]'
             : isImmersiveDark
-              ? 'bg-[#0D0E14]/88 border border-white/[0.12] text-white shadow-[0_12px_32px_rgba(0,0,0,0.5)]'
-              : 'bg-white/86 dark:bg-[#0D0E14]/88 border border-black/[0.08] dark:border-white/[0.12] text-slate-900 dark:text-white shadow-[0_8px_28px_rgba(15,23,42,0.1)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)]'
+              ? 'bg-[#0D0E14]/92 border border-white/[0.14] text-white shadow-[0_12px_32px_rgba(0,0,0,0.5)]'
+              : 'bg-white/94 dark:bg-[#0D0E14]/92 border border-black/[0.08] dark:border-white/[0.14] text-slate-900 dark:text-white shadow-[0_8px_28px_rgba(15,23,42,0.1)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)]'
         }`}
       >
         {/* Left: Circular Frosted Glass Back + Avatar + Name & Status */}
@@ -1801,7 +1870,7 @@ export function ChatRoom({
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.94, y: -6 }}
                 transition={{ duration: 0.14, ease: 'easeOut' }}
-                className="absolute right-0 top-[calc(100%+8px)] z-50 w-60 rounded-2xl backdrop-blur-2xl bg-white/92 dark:bg-[#14151C]/92 border border-black/[0.08] dark:border-white/[0.14] shadow-2xl p-1.5 text-slate-900 dark:text-white"
+                className="absolute right-0 top-[calc(100%+8px)] z-50 w-60 rounded-2xl bg-white/96 dark:bg-[#14151C]/96 border border-black/[0.08] dark:border-white/[0.14] shadow-2xl p-1.5 text-slate-900 dark:text-white"
               >
                 <button
                   type="button"
@@ -1932,7 +2001,7 @@ export function ChatRoom({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            className="relative z-25 mx-3 mt-1.5 px-3 py-1.5 rounded-2xl backdrop-blur-xl bg-white/88 dark:bg-[#14151C]/88 border border-black/[0.07] dark:border-white/[0.12] shadow-sm flex items-center justify-between gap-2 shrink-0"
+            className="relative z-25 mx-3 mt-1.5 px-3 py-1.5 rounded-2xl bg-white/94 dark:bg-[#14151C]/94 border border-black/[0.07] dark:border-white/[0.12] shadow-sm flex items-center justify-between gap-2 shrink-0"
           >
             <button
               type="button"
@@ -2035,7 +2104,7 @@ export function ChatRoom({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12, scale: 0.97 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-25 mx-3 mt-1.5 mb-1 px-3 pt-2 pb-2.5 rounded-2xl liquid-glass overflow-hidden shrink-0"
+            className="relative z-25 mx-3 mt-1.5 mb-1 px-3 pt-2 pb-2.5 rounded-2xl liquid-glass-scroll overflow-hidden shrink-0"
           >
             <div className="flex items-center gap-2.5">
               <button
@@ -2309,7 +2378,7 @@ export function ChatRoom({
           setShowEmojiPicker(false);
         }}
         style={{ fontFamily: activeFont.cssFamily }}
-        className={`relative z-10 flex-1 overflow-y-auto overscroll-y-none px-4 pt-4 flex flex-col no-scrollbar transition-[padding] duration-150 ${
+        className={`relative z-10 flex-1 overflow-y-auto overscroll-y-none px-4 pt-4 flex flex-col no-scrollbar ${
           showEmojiPicker ? 'pb-6' : 'pb-4'
         }`}
       >
@@ -2371,18 +2440,22 @@ export function ChatRoom({
             }
             const msg = entry.msg;
             const isMe = msg.senderId === currentUser.userId;
+            const isNewMessage = !knownMsgIdsRef.current.has(msg.id);
+            const GROUP_TIME_GAP_MS = 5 * 60 * 1000;
             const prevEntry = idx > 0 ? groupedItems[idx - 1] : null;
             const nextEntry = idx < groupedItems.length - 1 ? groupedItems[idx + 1] : null;
             const isSameAsPrev =
               prevEntry?.kind === 'msg' &&
               prevEntry.msg.type !== 'call' &&
               prevEntry.msg.type !== 'note_mention' &&
-              prevEntry.msg.senderId === msg.senderId;
+              prevEntry.msg.senderId === msg.senderId &&
+              Math.abs(msg.timestamp - prevEntry.msg.timestamp) <= GROUP_TIME_GAP_MS;
             const isSameAsNext =
               nextEntry?.kind === 'msg' &&
               nextEntry.msg.type !== 'call' &&
               nextEntry.msg.type !== 'note_mention' &&
-              nextEntry.msg.senderId === msg.senderId;
+              nextEntry.msg.senderId === msg.senderId &&
+              Math.abs(nextEntry.msg.timestamp - msg.timestamp) <= GROUP_TIME_GAP_MS;
             const isLastInReceivedGroup = !isMe && !isSameAsNext;
 
             // Instagram-Style In-Chat Audio Call Status Bubble
@@ -2404,12 +2477,11 @@ export function ChatRoom({
                   : null;
 
               return (
-                <motion.div
+                <div
                   key={msg.id}
-                  layout="position"
-                  initial={{ opacity: 0, y: 10, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  className={`relative z-10 flex py-1 ${isMe ? 'justify-end' : 'justify-start'}`}
+                  className={`relative z-10 flex py-1 ${isMe ? 'justify-end' : 'justify-start'} ${
+                    isNewMessage ? 'msg-enter-anim' : ''
+                  }`}
                 >
                   <button
                     type="button"
@@ -2447,19 +2519,18 @@ export function ChatRoom({
                       </p>
                     </div>
                   </button>
-                </motion.div>
+                </div>
               );
             }
 
             // Instagram-Style "Mentioned you in their note" Card
             if (msg.type === 'note_mention') {
               return (
-                <motion.div
+                <div
                   key={msg.id}
-                  layout="position"
-                  initial={{ opacity: 0, y: 10, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  className={`relative z-10 flex flex-col py-1 ${isMe ? 'items-end' : 'items-start'}`}
+                  className={`relative z-10 flex flex-col py-1 ${isMe ? 'items-end' : 'items-start'} ${
+                    isNewMessage ? 'msg-enter-anim' : ''
+                  }`}
                 >
                   <p className="text-[11px] font-medium text-neutral-500 dark:text-[#A1A1AA] mb-1 px-1">
                     {isMe ? `You mentioned ${partner.fullName.split(' ')[0]} in your note` : 'Mentioned you in their note'}
@@ -2478,7 +2549,7 @@ export function ChatRoom({
                       {formatMessageTime(msg.timestamp)}
                     </p>
                   </div>
-                </motion.div>
+                </div>
               );
             }
 
@@ -2489,29 +2560,15 @@ export function ChatRoom({
                 .slice()
                 .reverse()
                 .find((m) => m.senderId === currentUser.userId && m.type !== 'call')?.id === msg.id;
-            const isSwipingThis = swipingId === msg.id;
-            const dragRightAmt = isSwipingThis && swipeOffset > 0 ? swipeOffset : 0;
-            const dragLeftAmt = isSwipingThis && swipeOffset < 0 ? Math.abs(swipeOffset) : 0;
-            const isTimeRevealed = timeRevealMsgId === msg.id || dragLeftAmt > 22;
-            const replyProgress = Math.min(1, dragRightAmt / 42);
-            const replyTriggered = dragRightAmt > 40;
-            const effectiveTranslateX = isSwipingThis
-              ? swipeOffset
-              : timeRevealMsgId === msg.id
-              ? -64
-              : 0;
+            const isTimeLatched = timeRevealMsgId === msg.id;
 
             return (
-              <motion.div
+              <div
                 id={`msg-${msg.id}`}
                 key={msg.id}
-                layout="position"
-                initial={{ opacity: 0, y: 10, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                 className={`relative z-10 flex flex-col ${isMe ? 'items-end' : 'items-start'} group ${
                   isSameAsPrev ? 'mt-[2px]' : 'mt-3'
-                }`}
+                } ${isNewMessage ? 'msg-enter-anim' : ''}`}
               >
                 {/* Super React Flying Burst Animation */}
                 <AnimatePresence>
@@ -2534,51 +2591,53 @@ export function ChatRoom({
                     isMe ? 'justify-end' : 'justify-start'
                   } w-full`}
                 >
-                  {/* Circular Reply Reveal Icon (swipe RIGHT) */}
-                  {isSwipingThis && dragRightAmt > 6 && (
-                    <div
-                      className={`pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-colors duration-100 ${
-                        replyTriggered
-                          ? 'bg-[#007AFF] text-white'
-                          : 'bg-neutral-200/90 dark:bg-white/15 text-neutral-700 dark:text-white'
-                      }`}
-                      style={{
-                        opacity: replyProgress,
-                        transform: `translateY(-50%) scale(${0.55 + replyProgress * 0.45})`,
-                      }}
-                    >
-                      <Reply className="w-4 h-4" />
-                    </div>
-                  )}
+                  {/* Circular Reply Reveal Icon (swipe RIGHT, ref-driven 120fps scale 0.5 -> 1.0) */}
+                  <div
+                    ref={(el) => {
+                      swipeReplyIconRefs.current[msg.id] = el;
+                    }}
+                    data-ready="false"
+                    className="pointer-events-none absolute left-1.5 top-1/2 z-10 w-8 h-8 rounded-full flex items-center justify-center shadow-sm bg-neutral-200/90 dark:bg-white/15 text-neutral-700 dark:text-white data-[ready=true]:bg-[#007AFF] data-[ready=true]:text-white"
+                    style={{
+                      opacity: 0,
+                      transform: 'translate3d(0px, -50%, 0) scale(0.5)',
+                      willChange: 'transform, opacity',
+                    }}
+                  >
+                    <Reply className="w-4 h-4" />
+                  </div>
 
-                  {/* Swipe-Left Exact Bangladesh Time & Status Rail */}
-                  {isTimeRevealed && (
-                    <div
-                      className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 z-10 flex flex-col items-end text-[10px] leading-tight text-neutral-500 dark:text-[#A1A1AA] font-mono-tabular whitespace-nowrap"
-                      style={{
-                        opacity: timeRevealMsgId === msg.id ? 1 : Math.min(1, dragLeftAmt / 42),
-                      }}
-                    >
-                      <span className="font-semibold text-neutral-700 dark:text-neutral-200">
-                        {formatMessageTime(msg.timestamp)}
+                  {/* Swipe-Left Exact Bangladesh Time & Status Rail (ref-driven + latch) */}
+                  <div
+                    ref={(el) => {
+                      swipeTimeRailRefs.current[msg.id] = el;
+                    }}
+                    className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 z-10 flex flex-col items-end text-[10px] leading-tight text-neutral-500 dark:text-[#A1A1AA] font-mono-tabular whitespace-nowrap"
+                    style={{
+                      opacity: isTimeLatched ? 1 : 0,
+                    }}
+                  >
+                    <span className="font-semibold text-neutral-700 dark:text-neutral-200">
+                      {formatMessageTime(msg.timestamp)}
+                    </span>
+                    {isMe && !msg.unsent && (
+                      <span className="text-[9.5px] opacity-80">
+                        {msg.seenBy?.[partner.userId] ? 'Seen' : msg.status === 'sending' ? 'Sending' : 'Sent'}
                       </span>
-                      {isMe && !msg.unsent && (
-                        <span className="text-[9.5px] opacity-80">
-                          {msg.seenBy?.[partner.userId] ? 'Seen' : msg.status === 'sending' ? 'Sending' : 'Sent'}
-                        </span>
-                      )}
-                    </div>
-                  )}
+                    )}
+                  </div>
 
                   <div
+                    ref={(el) => {
+                      swipeBubbleRefs.current[msg.id] = el;
+                    }}
                     className={`flex items-end gap-2 max-w-[82%] sm:max-w-[70%] touch-pan-y ${
                       isMe ? 'flex-row-reverse' : 'flex-row'
                     }`}
                     style={{
-                      transform: `translateX(${effectiveTranslateX}px)`,
-                      transition: isSwipingThis
-                        ? 'none'
-                        : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
+                      transform: `translate3d(${isTimeLatched ? -64 : 0}px, 0, 0)`,
+                      transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+                      willChange: 'transform',
                     }}
                     onTouchStart={(e) => handleTouchStart(e, msg, isMe)}
                     onTouchMove={(e) => handleTouchMove(e, msg)}
@@ -3129,26 +3188,33 @@ export function ChatRoom({
 
                   {/* Long-press menu is rendered in full-screen blurred Instagram overlay below */}
 
-                {/* Timestamp + Ticks */}
-                <div className="flex items-center gap-1 mt-0.5 px-1.5 text-[10.5px] text-neutral-400">
-                  <span>{formatMessageTime(msg.timestamp)}</span>
-                  {msg.editedAt && <span>· Edited</span>}
-                  {isMe && !msg.unsent && (isLastMyMsg || msg.status === 'sending') && (
-                    <span className="flex items-center gap-0.5 ml-0.5">
-                      {msg.status === 'sending' ? (
-                        <span>Sending</span>
-                      ) : msg.seenBy?.[partner.userId] ? (
-                        <>
-                          <CheckCheck className="w-3 h-3 text-[#007AFF]" />
-                          <span className="text-[#007AFF] font-medium">Seen</span>
-                        </>
-                      ) : (
-                        <Check className="w-3 h-3" />
+                {/* Smart Grouped Timestamp + Ticks (shown once per <=5min sender group/time-gap) */}
+                {(() => {
+                  const showGroupTimestamp = !isSameAsNext;
+                  const showStatusTicks = isMe && !msg.unsent && (isLastMyMsg || msg.status === 'sending');
+                  if (!showGroupTimestamp && !showStatusTicks && !msg.editedAt) return null;
+                  return (
+                    <div className="flex items-center gap-1 mt-0.5 px-1.5 text-[10.5px] text-neutral-400">
+                      {showGroupTimestamp && <span>{formatMessageTime(msg.timestamp)}</span>}
+                      {msg.editedAt && <span>{showGroupTimestamp ? '· Edited' : 'Edited'}</span>}
+                      {showStatusTicks && (
+                        <span className="flex items-center gap-0.5 ml-0.5">
+                          {msg.status === 'sending' ? (
+                            <span>Sending</span>
+                          ) : msg.seenBy?.[partner.userId] ? (
+                            <>
+                              <CheckCheck className="w-3 h-3 text-[#007AFF]" />
+                              <span className="text-[#007AFF] font-medium">Seen</span>
+                            </>
+                          ) : (
+                            <Check className="w-3 h-3" />
+                          )}
+                        </span>
                       )}
-                    </span>
-                  )}
-                </div>
-              </motion.div>
+                    </div>
+                  );
+                })()}
+              </div>
             );
           })
         )}
@@ -3214,7 +3280,7 @@ export function ChatRoom({
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 18 }}
-            className="relative z-30 mx-3 mb-2 p-3.5 rounded-3xl liquid-glass"
+            className="relative z-30 mx-3 mb-2 p-3.5 rounded-3xl liquid-glass-scroll"
           >
             <div className="flex items-center justify-between mb-2.5">
               <div className="flex items-center gap-2">
@@ -3527,7 +3593,7 @@ export function ChatRoom({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 12, scale: 0.94 }}
                 transition={{ duration: 0.14, ease: 'easeOut' }}
-                className="absolute left-3 bottom-[68px] z-50 w-56 max-h-[60dvh] overflow-y-auto no-scrollbar rounded-3xl backdrop-blur-2xl bg-white/92 dark:bg-[#14151C]/92 border border-black/[0.08] dark:border-white/[0.14] shadow-2xl p-2 text-slate-900 dark:text-white"
+                className="absolute left-3 bottom-[68px] z-50 w-56 max-h-[60dvh] overflow-y-auto no-scrollbar rounded-3xl bg-white/96 dark:bg-[#14151C]/96 border border-black/[0.08] dark:border-white/[0.14] shadow-2xl p-2 text-slate-900 dark:text-white"
               >
                 {[
                   {
@@ -3691,7 +3757,7 @@ export function ChatRoom({
             </button>
           </div>
         ) : pendingVoiceNote ? (
-          <div className="h-[46px] rounded-full liquid-glass-pill flex items-center justify-between gap-2 px-2">
+          <div className="h-[46px] rounded-full liquid-glass-scroll flex items-center justify-between gap-2 px-2">
             <button
               type="button"
               onClick={handleDiscardPendingVoice}
@@ -3847,7 +3913,7 @@ export function ChatRoom({
               onClick={(e) => {
                 if (e.target === e.currentTarget) setActionMsgId(null);
               }}
-              className="fixed inset-0 z-[75] bg-black/25 dark:bg-black/50 backdrop-blur-[6px] flex flex-col justify-center px-4 py-8 overflow-y-auto"
+              className="fixed inset-0 z-[75] bg-black/45 dark:bg-black/65 flex flex-col justify-center px-4 py-8 overflow-y-auto"
             >
               <div
                 onPointerDown={(e) => {
@@ -3868,7 +3934,7 @@ export function ChatRoom({
                   transition={{ type: 'spring', stiffness: 520, damping: 32 }}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => e.stopPropagation()}
-                  className="rounded-full px-3.5 py-2 backdrop-blur-2xl shadow-2xl bg-white/92 dark:bg-[#14151C]/92 border border-black/[0.08] dark:border-white/[0.14] flex flex-col items-center gap-1"
+                  className="rounded-full px-3.5 py-2 shadow-2xl bg-white/96 dark:bg-[#14151C]/96 border border-black/[0.08] dark:border-white/[0.14] flex flex-col items-center gap-1"
                 >
                   <span className="text-[10.5px] font-medium text-slate-600 dark:text-neutral-400 tracking-wide">
                     Tap and hold to super react
@@ -3963,7 +4029,7 @@ export function ChatRoom({
                   transition={{ type: 'spring', stiffness: 500, damping: 34 }}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-56 rounded-2xl backdrop-blur-2xl shadow-2xl overflow-hidden bg-white/92 dark:bg-[#14151C]/92 border border-black/[0.08] dark:border-white/[0.14] divide-y divide-slate-900/[0.08] dark:divide-white/10 text-slate-900 dark:text-white"
+                  className="w-56 rounded-2xl shadow-2xl overflow-hidden bg-white/96 dark:bg-[#14151C]/96 border border-black/[0.08] dark:border-white/[0.14] divide-y divide-slate-900/[0.08] dark:divide-white/10 text-slate-900 dark:text-white"
                 >
                   {/* Top Header Row: Muted Timestamp */}
                   <div className="px-4 py-2.5 text-[12px] text-slate-500 dark:text-neutral-400 font-mono-tabular">
@@ -4139,7 +4205,7 @@ export function ChatRoom({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.14 }}
             onClick={() => setReactionPickerMsgId(null)}
-            className="fixed inset-0 z-[78] bg-black/30 dark:bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center"
+            className="fixed inset-0 z-[78] bg-black/45 dark:bg-black/65 flex items-end sm:items-center justify-center"
           >
             <motion.div
               initial={{ y: 40, opacity: 0 }}
@@ -4147,7 +4213,7 @@ export function ChatRoom({
               exit={{ y: 40, opacity: 0 }}
               transition={{ duration: 0.16, ease: 'easeOut' }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl backdrop-blur-2xl bg-white/94 dark:bg-[#14151C]/94 border border-black/[0.08] dark:border-white/[0.14] p-5 pb-7 text-slate-900 dark:text-white shadow-2xl"
+              className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-white/96 dark:bg-[#14151C]/96 border border-black/[0.08] dark:border-white/[0.14] p-5 pb-7 text-slate-900 dark:text-white shadow-2xl"
             >
               <div className="flex items-center justify-between mb-3.5">
                 <h3 className="text-sm font-bold">React with Emoji</h3>
@@ -4201,7 +4267,7 @@ export function ChatRoom({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.14 }}
               onClick={() => setActionMoreMsgId(null)}
-              className="fixed inset-0 z-[78] bg-black/30 dark:bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center"
+              className="fixed inset-0 z-[78] bg-black/45 dark:bg-black/65 flex items-end sm:items-center justify-center"
             >
               <motion.div
                 initial={{ y: 40, opacity: 0 }}
@@ -4209,7 +4275,7 @@ export function ChatRoom({
                 exit={{ y: 40, opacity: 0 }}
                 transition={{ duration: 0.16, ease: 'easeOut' }}
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl backdrop-blur-2xl bg-white/94 dark:bg-[#14151C]/94 border border-black/[0.08] dark:border-white/[0.14] p-5 pb-7 text-slate-900 dark:text-white shadow-2xl space-y-4"
+                className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-white/96 dark:bg-[#14151C]/96 border border-black/[0.08] dark:border-white/[0.14] p-5 pb-7 text-slate-900 dark:text-white shadow-2xl space-y-4"
               >
                 <div className="flex items-center justify-between">
                   <h3 className="text-[15px] font-bold">Message Details</h3>
@@ -5217,7 +5283,7 @@ export function ChatRoom({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowVideoSoon(false)}
-            className="fixed inset-0 z-[90] bg-black/45 backdrop-blur-sm flex items-center justify-center p-6"
+            className="fixed inset-0 z-[90] bg-black/55 flex items-center justify-center p-6"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.9, y: 12 }}
@@ -5225,7 +5291,7 @@ export function ChatRoom({
               exit={{ opacity: 0, scale: 0.92, y: 10 }}
               transition={{ type: 'spring', stiffness: 420, damping: 32 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[300px] rounded-[28px] liquid-glass p-6 text-center"
+              className="w-full max-w-[300px] rounded-[28px] liquid-glass-scroll p-6 text-center"
             >
               <div className="w-14 h-14 rounded-2xl glass-bubble-sent flex items-center justify-center mx-auto mb-4 text-white">
                 <Video className="w-7 h-7" strokeWidth={1.85} />
@@ -5250,7 +5316,7 @@ export function ChatRoom({
                 <button
                   type="button"
                   onClick={() => setShowVideoSoon(false)}
-                  className="w-full h-10 rounded-full liquid-glass-pill text-[13.5px] font-semibold text-[#0D1017] dark:text-[#F5F7FF] cursor-pointer active:scale-[0.97]"
+                  className="w-full h-10 rounded-full liquid-glass-scroll text-[13.5px] font-semibold text-[#0D1017] dark:text-[#F5F7FF] cursor-pointer active:scale-[0.97]"
                 >
                   Got it
                 </button>

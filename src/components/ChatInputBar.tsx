@@ -98,6 +98,11 @@ export const ChatInputBar = memo(
         resizeRafRef.current = null;
         const el = textareaRef.current;
         if (!el) return;
+        if (!textRef.current) {
+          el.style.height = '24px';
+          el.style.overflowY = 'hidden';
+          return;
+        }
         el.style.height = '24px';
         const nextHeight = Math.min(Math.max(el.scrollHeight, 24), MAX_TEXTAREA_HEIGHT);
         el.style.height = `${nextHeight}px`;
@@ -233,7 +238,7 @@ export const ChatInputBar = memo(
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 8, scale: 0.96 }}
               transition={{ duration: 0.14 }}
-              className="mb-1.5 flex items-center gap-1.5 px-2.5 py-2 rounded-2xl liquid-glass overflow-x-auto no-scrollbar"
+              className="mb-1.5 flex items-center gap-1.5 px-2.5 py-2 rounded-2xl liquid-glass-scroll overflow-x-auto no-scrollbar"
             >
               {(
                 [
@@ -246,6 +251,7 @@ export const ChatInputBar = memo(
                 <button
                   key={fx.id}
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     triggerLightHaptic();
                     onSendWithEffect(fx.id, textRef.current);
@@ -260,19 +266,20 @@ export const ChatInputBar = memo(
           )}
         </AnimatePresence>
 
-        {/* Full-Width Floating Apple Liquid Glass Input Pill */}
+        {/* Full-Width Floating Apple Liquid Glass Input Pill (Zero-Blur 120fps WebView) */}
         <div
           style={{ transform: 'translateZ(0)', willChange: 'transform' }}
-          className={`flex items-end gap-1.5 min-h-[50px] py-1.5 pl-1.5 pr-2 rounded-full backdrop-blur-2xl transition-colors duration-150 ${
+          className={`flex items-end gap-1.5 min-h-[50px] py-1.5 pl-1.5 pr-2 rounded-full transition-colors duration-150 ${
             isImmersiveDark
-              ? 'bg-white/[0.1] border border-white/20 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_10px_30px_rgba(0,0,0,0.45)]'
-              : 'liquid-glass-pill text-[#0D1017] dark:text-[#F5F7FF]'
+              ? 'bg-[#171923]/90 border border-white/20 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_10px_28px_rgba(0,0,0,0.45)]'
+              : 'liquid-glass-scroll text-[#0D1017] dark:text-[#F5F7FF]'
           }`}
         >
           {/* Left Circular Frosted Glass "+" Button */}
           <button
             ref={plusBtnRef}
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               triggerLightHaptic();
               onTogglePlusMenu();
@@ -283,7 +290,7 @@ export const ChatInputBar = memo(
                 ? 'rotate-45 glass-bubble-sent text-white'
                 : isImmersiveDark
                   ? 'bg-white/[0.14] border border-white/20 text-white hover:bg-white/[0.22]'
-                  : 'glass-circle-btn text-[#0D1017] dark:text-[#F5F7FF]'
+                  : 'bg-black/[0.05] dark:bg-white/[0.1] border border-black/[0.06] dark:border-white/[0.14] text-[#0D1017] dark:text-[#F5F7FF]'
             }`}
           >
             <Plus className="w-[19px] h-[19px]" strokeWidth={2} />
@@ -328,6 +335,7 @@ export const ChatInputBar = memo(
               >
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     triggerLightHaptic();
                     onToggleEffectsBar();
@@ -345,6 +353,7 @@ export const ChatInputBar = memo(
                 </button>
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={handleSend}
                   aria-label="Send message"
                   className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition-transform duration-100 ease-out cursor-pointer ${
@@ -397,6 +406,7 @@ export const ChatInputBar = memo(
                 </button>
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     triggerLightHaptic();
                     if (onSendQuickReaction) onSendQuickReaction();

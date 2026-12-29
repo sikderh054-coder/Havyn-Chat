@@ -480,47 +480,53 @@ export default function App() {
 
   const updateRoomPrefs = useCallback(
     (roomId: string, patch: Partial<ChatMetaPreferences>) => {
-      setPrefsMap((prev) => ({
-        ...prev,
-        [roomId]: { ...(prev[roomId] || DEFAULT_PREFS), ...patch },
-      }));
+      const nextMap: Record<string, ChatMetaPreferences> = {
+        ...prefsMapRef.current,
+        [roomId]: { ...(prefsMapRef.current[roomId] || DEFAULT_PREFS), ...patch },
+      };
+      prefsMapRef.current = nextMap;
+      safeSetItem(PREFS_KEY, JSON.stringify(nextMap));
+      setPrefsMap(nextMap);
 
-      // Cross-device block sync to /users/havyn-chat/{userId}/blocked/{targetId}
-      if ('blocked' in patch && currentUser && !isGroupId(roomId)) {
-        const parts = roomId.split('__');
-        const targetId = parts.find((p) => p !== currentUser.userId);
-        if (targetId && !isBuiltInContact(targetId)) {
-          rtdb.setUserBlocked(currentUser.userId, targetId, Boolean(patch.blocked)).catch(() => {});
-        }
-      }
-
-      // Sync mutual room appearance & behavior settings to RTDB for real partner rooms
-      const isDemoRoom = BUILT_IN_CONTACTS.some((b) => roomId.includes(b.userId));
-      if (!isDemoRoom) {
-        const sharedPatch: Partial<RoomSharedSettings> = {};
-        if ('theme' in patch && patch.theme !== undefined) sharedPatch.theme = patch.theme;
-        if ('font' in patch && patch.font !== undefined) sharedPatch.font = patch.font;
-        if ('wallpaperUrl' in patch) sharedPatch.wallpaperUrl = patch.wallpaperUrl || '';
-        if ('wallpaperBlur' in patch) sharedPatch.wallpaperBlur = patch.wallpaperBlur ?? 0;
-        if ('wallpaperDim' in patch) sharedPatch.wallpaperDim = patch.wallpaperDim ?? 25;
-        if ('vanishMode' in patch && patch.vanishMode !== undefined) {
-          sharedPatch.vanishMode = patch.vanishMode;
-        }
-        if ('aiMoodAura' in patch && patch.aiMoodAura !== undefined) {
-          sharedPatch.aiMoodAura = patch.aiMoodAura;
-        }
-        if ('doubleTapEmoji' in patch && patch.doubleTapEmoji !== undefined) {
-          sharedPatch.doubleTapEmoji = patch.doubleTapEmoji;
-        }
-        if ('pinnedMessageId' in patch) {
-          sharedPatch.pinnedMessageId = patch.pinnedMessageId ?? null;
+      // Sync to Firebase asynchronously in the background so theme/UI updates in 0ms
+      window.setTimeout(() => {
+        // Cross-device block sync to /users/havyn-chat/{userId}/blocked/{targetId}
+        if ('blocked' in patch && currentUser && !isGroupId(roomId)) {
+          const parts = roomId.split('__');
+          const targetId = parts.find((p) => p !== currentUser.userId);
+          if (targetId && !isBuiltInContact(targetId)) {
+            rtdb.setUserBlocked(currentUser.userId, targetId, Boolean(patch.blocked)).catch(() => {});
+          }
         }
 
-        if (Object.keys(sharedPatch).length > 0) {
-          if (currentUser?.userId) sharedPatch.updatedBy = currentUser.userId;
-          rtdb.patchRoomSettings(roomId, sharedPatch).catch(() => {});
+        // Sync mutual room appearance & behavior settings to RTDB for real partner rooms
+        const isDemoRoom = BUILT_IN_CONTACTS.some((b) => roomId.includes(b.userId));
+        if (!isDemoRoom) {
+          const sharedPatch: Partial<RoomSharedSettings> = {};
+          if ('theme' in patch && patch.theme !== undefined) sharedPatch.theme = patch.theme;
+          if ('font' in patch && patch.font !== undefined) sharedPatch.font = patch.font;
+          if ('wallpaperUrl' in patch) sharedPatch.wallpaperUrl = patch.wallpaperUrl || '';
+          if ('wallpaperBlur' in patch) sharedPatch.wallpaperBlur = patch.wallpaperBlur ?? 0;
+          if ('wallpaperDim' in patch) sharedPatch.wallpaperDim = patch.wallpaperDim ?? 25;
+          if ('vanishMode' in patch && patch.vanishMode !== undefined) {
+            sharedPatch.vanishMode = patch.vanishMode;
+          }
+          if ('aiMoodAura' in patch && patch.aiMoodAura !== undefined) {
+            sharedPatch.aiMoodAura = patch.aiMoodAura;
+          }
+          if ('doubleTapEmoji' in patch && patch.doubleTapEmoji !== undefined) {
+            sharedPatch.doubleTapEmoji = patch.doubleTapEmoji;
+          }
+          if ('pinnedMessageId' in patch) {
+            sharedPatch.pinnedMessageId = patch.pinnedMessageId ?? null;
+          }
+
+          if (Object.keys(sharedPatch).length > 0) {
+            if (currentUser?.userId) sharedPatch.updatedBy = currentUser.userId;
+            rtdb.patchRoomSettings(roomId, sharedPatch).catch(() => {});
+          }
         }
-      }
+      }, 0);
     },
     [currentUser]
   );

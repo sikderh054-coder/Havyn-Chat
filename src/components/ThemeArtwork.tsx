@@ -41,6 +41,7 @@ const QUICK_REACTION_EMOJIS = [
  */
 export const ThemeArtwork = React.memo(function ThemeArtwork({
   themeId,
+  compact = false,
   className = '',
 }: ThemeArtworkProps) {
   const base = `pointer-events-none absolute inset-0 z-0 isolate overflow-hidden ${className}`;
@@ -612,14 +613,14 @@ export const ThemeArtwork = React.memo(function ThemeArtwork({
     return (
       <div className={`${base} bg-[#060913]`} aria-hidden="true">
         <div
-          className="anim-aurora-a absolute -inset-12 pointer-events-none"
+          className={`${compact ? '' : 'anim-aurora-a '}absolute -inset-12 pointer-events-none`}
           style={{
             background:
               'radial-gradient(ellipse 75% 42% at 24% 26%, rgba(16, 185, 129, 0.44) 0%, transparent 65%), radial-gradient(ellipse 70% 38% at 78% 42%, rgba(109, 40, 217, 0.42) 0%, transparent 64%)',
           }}
         />
         <div
-          className="anim-aurora-b absolute -inset-12 pointer-events-none"
+          className={`${compact ? '' : 'anim-aurora-b '}absolute -inset-12 pointer-events-none`}
           style={{
             background:
               'radial-gradient(ellipse 80% 36% at 62% 22%, rgba(45, 212, 191, 0.34) 0%, transparent 62%), radial-gradient(ellipse 68% 44% at 32% 68%, rgba(139, 92, 246, 0.28) 0%, transparent 65%)',
@@ -645,23 +646,23 @@ export const ThemeArtwork = React.memo(function ThemeArtwork({
     return (
       <div className={`${base} bg-[#EEF2FF]`} aria-hidden="true">
         <div
-          className="anim-mesh-a absolute -top-12 -left-12 w-[78%] h-[52%] rounded-full pointer-events-none"
+          className={`${compact ? '' : 'anim-mesh-a '}absolute -top-12 -left-12 w-[78%] h-[52%] rounded-full pointer-events-none`}
           style={{
             background:
               'radial-gradient(circle at 45% 45%, rgba(96, 165, 250, 0.62) 0%, rgba(196, 181, 253, 0.36) 52%, transparent 76%)',
           }}
         />
         <div
-          className="anim-mesh-b absolute top-[26%] -right-14 w-[82%] h-[56%] rounded-full pointer-events-none"
+          className={`${compact ? '' : 'anim-mesh-b '}absolute top-[26%] -right-14 w-[82%] h-[56%] rounded-full pointer-events-none`}
           style={{
             background:
               'radial-gradient(circle at 50% 50%, rgba(253, 186, 116, 0.56) 0%, rgba(244, 114, 182, 0.28) 48%, transparent 76%)',
           }}
         />
         <div
-          className="anim-mesh-a absolute -bottom-16 left-[12%] w-[78%] h-[48%] rounded-full pointer-events-none"
+          className={`${compact ? '' : 'anim-mesh-a '}absolute -bottom-16 left-[12%] w-[78%] h-[48%] rounded-full pointer-events-none`}
           style={{
-            animationDelay: '-5s',
+            ...(compact ? {} : { animationDelay: '-5s' }),
             background:
               'radial-gradient(circle at 50% 50%, rgba(167, 139, 250, 0.52) 0%, rgba(125, 211, 252, 0.32) 52%, transparent 76%)',
           }}
@@ -672,12 +673,12 @@ export const ThemeArtwork = React.memo(function ThemeArtwork({
 
   if (themeId === 'moonlit-rain') {
     const streaks = [
-      { left: '14%', delay: '0s', dur: '10.5s', h: 54 },
-      { left: '29%', delay: '-3.2s', dur: '11.8s', h: 68 },
-      { left: '47%', delay: '-6.5s', dur: '10.2s', h: 48 },
-      { left: '64%', delay: '-1.8s', dur: '12.4s', h: 62 },
-      { left: '81%', delay: '-4.9s', dur: '11.0s', h: 52 },
-      { left: '92%', delay: '-8.1s', dur: '13.2s', h: 44 },
+      { left: '14%', delay: '0s', dur: '10.5s', h: 54, top: '26%' },
+      { left: '29%', delay: '-3.2s', dur: '11.8s', h: 68, top: '48%' },
+      { left: '47%', delay: '-6.5s', dur: '10.2s', h: 48, top: '18%' },
+      { left: '64%', delay: '-1.8s', dur: '12.4s', h: 62, top: '60%' },
+      { left: '81%', delay: '-4.9s', dur: '11.0s', h: 52, top: '34%' },
+      { left: '92%', delay: '-8.1s', dur: '13.2s', h: 44, top: '70%' },
     ];
     return (
       <div
@@ -689,7 +690,7 @@ export const ThemeArtwork = React.memo(function ThemeArtwork({
       >
         {/* Soft Moonlight Halo */}
         <div
-          className="anim-mesh-b absolute -top-8 right-[-10%] w-[260px] h-[260px] rounded-full pointer-events-none"
+          className={`${compact ? '' : 'anim-mesh-b '}absolute -top-8 right-[-10%] w-[260px] h-[260px] rounded-full pointer-events-none`}
           style={{
             background:
               'radial-gradient(circle at 50% 50%, rgba(224, 242, 254, 0.32) 0%, rgba(56, 189, 248, 0.14) 45%, transparent 72%)',
@@ -706,12 +707,13 @@ export const ThemeArtwork = React.memo(function ThemeArtwork({
         {streaks.map((s, i) => (
           <span
             key={i}
-            className="anim-rain-streak absolute top-0 w-[1.5px] rounded-full pointer-events-none"
+            className={`${compact ? '' : 'anim-rain-streak '}absolute w-[1.5px] rounded-full pointer-events-none`}
             style={{
               left: s.left,
-              height: `${s.h}px`,
-              animationDelay: s.delay,
-              animationDuration: s.dur,
+              top: compact ? s.top : 0,
+              height: `${compact ? Math.round(s.h * 0.45) : s.h}px`,
+              opacity: compact ? 0.55 : undefined,
+              ...(compact ? {} : { animationDelay: s.delay, animationDuration: s.dur }),
               background: 'linear-gradient(180deg, rgba(186,230,253,0) 0%, rgba(186,230,253,0.52) 55%, rgba(224,242,254,0.8) 100%)',
             }}
           />
@@ -745,17 +747,21 @@ export const ThemeArtwork = React.memo(function ThemeArtwork({
         {petals.map((p, idx) => (
           <div
             key={idx}
-            className={`${p.cls} absolute pointer-events-none`}
-            style={{ left: p.left, top: p.top, animationDelay: p.delay }}
+            className={`${compact ? '' : `${p.cls} `}absolute pointer-events-none`}
+            style={{
+              left: p.left,
+              top: p.top,
+              ...(compact ? {} : { animationDelay: p.delay }),
+            }}
           >
             <svg
-              width={p.size}
-              height={p.size * 1.2}
+              width={compact ? Math.round(p.size * 0.65) : p.size}
+              height={compact ? Math.round(p.size * 0.78) : p.size * 1.2}
               viewBox="-20 -22 40 46"
               style={{ transform: `rotate(${p.rot}deg)` }}
             >
               <defs>
-                <radialGradient id={`skd-${idx}`} cx="32%" cy="28%" r="72%">
+                <radialGradient id={`skd-${compact ? 'c-' : ''}${idx}`} cx="32%" cy="28%" r="72%">
                   <stop offset="0%" stopColor="#FFFFFF" />
                   <stop offset="48%" stopColor="#FDA4AF" />
                   <stop offset="100%" stopColor="#F43F5E" />
@@ -763,9 +769,9 @@ export const ThemeArtwork = React.memo(function ThemeArtwork({
               </defs>
               <path
                 d="M0 -18 C14 -14, 18 4, 0 20 C-18 4, -14 -14, 0 -18 Z"
-                fill={`url(#skd-${idx})`}
+                fill={`url(#skd-${compact ? 'c-' : ''}${idx})`}
               />
-              <ellipse cx="-4" cy="-6" rx="4" ry="7" fill="#FFFFFF" opacity="0.52" />
+              <ellipse cx="-4" cy="-6" rx="4" ry="8" fill="#FFFFFF" opacity="0.52" />
             </svg>
           </div>
         ))}
@@ -789,7 +795,7 @@ export const ThemeArtwork = React.memo(function ThemeArtwork({
     return (
       <div className={`${base} bg-[#05060C]`} aria-hidden="true">
         <div
-          className="anim-aurora-a absolute -inset-10 pointer-events-none"
+          className={`${compact ? '' : 'anim-aurora-a '}absolute -inset-10 pointer-events-none`}
           style={{
             background:
               'radial-gradient(ellipse 68% 46% at 64% 34%, rgba(139, 92, 246, 0.34) 0%, rgba(79, 70, 229, 0.14) 46%, transparent 74%), radial-gradient(ellipse 56% 40% at 24% 74%, rgba(168, 85, 247, 0.22) 0%, transparent 70%)',
@@ -798,14 +804,19 @@ export const ThemeArtwork = React.memo(function ThemeArtwork({
         {stars.map((s, idx) => (
           <span
             key={idx}
-            className="anim-star-twinkle absolute rounded-full bg-white pointer-events-none"
+            className={`${compact ? '' : 'anim-star-twinkle '}absolute rounded-full bg-white pointer-events-none`}
             style={{
               left: s.left,
               top: s.top,
               width: `${s.size}px`,
               height: `${s.size}px`,
-              animationDelay: s.delay,
-              boxShadow: '0 0 6px rgba(224, 231, 255, 0.8)',
+              opacity: compact ? 0.78 : undefined,
+              ...(compact
+                ? {}
+                : {
+                    animationDelay: s.delay,
+                    boxShadow: '0 0 6px rgba(224, 231, 255, 0.8)',
+                  }),
             }}
           />
         ))}
@@ -833,7 +844,7 @@ export const ThemeArtwork = React.memo(function ThemeArtwork({
         aria-hidden="true"
       >
         <div
-          className="anim-mesh-a absolute -inset-10 pointer-events-none"
+          className={`${compact ? '' : 'anim-mesh-a '}absolute -inset-10 pointer-events-none`}
           style={{
             background:
               'radial-gradient(ellipse 72% 46% at 65% 24%, rgba(245, 158, 11, 0.34) 0%, rgba(217, 91, 38, 0.16) 48%, transparent 74%), radial-gradient(ellipse 65% 42% at 24% 78%, rgba(234, 88, 12, 0.24) 0%, transparent 72%)',
@@ -842,15 +853,20 @@ export const ThemeArtwork = React.memo(function ThemeArtwork({
         {motes.map((m, idx) => (
           <span
             key={idx}
-            className="anim-dust-float absolute rounded-full pointer-events-none"
+            className={`${compact ? '' : 'anim-dust-float '}absolute rounded-full pointer-events-none`}
             style={{
               left: m.left,
               top: m.top,
               width: `${m.size}px`,
               height: `${m.size}px`,
-              animationDelay: m.delay,
-              background: 'radial-gradient(circle, #FEF08A 0%, #F59E0B 65%, transparent 100%)',
-              boxShadow: '0 0 8px rgba(251, 191, 36, 0.65)',
+              opacity: compact ? 0.72 : undefined,
+              ...(compact
+                ? { background: '#FBBF24' }
+                : {
+                    animationDelay: m.delay,
+                    background: 'radial-gradient(circle, #FEF08A 0%, #F59E0B 65%, transparent 100%)',
+                    boxShadow: '0 0 8px rgba(251, 191, 36, 0.65)',
+                  }),
             }}
           />
         ))}
@@ -982,14 +998,14 @@ export function ThemeCustomizeSheet({
       transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
       className="fixed inset-0 z-[72] h-[100dvh] w-full flex flex-col ambient-canvas text-[#0D1017] dark:text-[#F5F7FF] overflow-hidden"
     >
-      {/* Messenger "Customize" Header (Apple Liquid Glass) */}
+      {/* Messenger "Customize" Header (Zero-Blur 120fps Liquid Glass) */}
       <header className="shrink-0 pt-[max(env(safe-area-inset-top),28px)] px-3 min-h-[76px] pb-2 flex items-center justify-between bg-transparent">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={onClose}
             aria-label="Back"
-            className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center active:scale-[0.94] transition-all cursor-pointer"
+            className="w-10 h-10 rounded-full liquid-glass-scroll flex items-center justify-center active:scale-[0.94] transition-transform cursor-pointer"
           >
             <ArrowLeft className="w-[20px] h-[20px]" strokeWidth={1.85} />
           </button>
@@ -1002,7 +1018,7 @@ export function ThemeCustomizeSheet({
           type="button"
           onClick={handleReset}
           aria-label="Reset theme"
-          className="h-9 px-3.5 rounded-full glass-circle-btn text-[13px] font-semibold text-[#5E6675] dark:text-[#C7D2FE] flex items-center gap-1.5 cursor-pointer active:scale-[0.95]"
+          className="h-9 px-3.5 rounded-full liquid-glass-scroll text-[13px] font-semibold text-[#5E6675] dark:text-[#C7D2FE] flex items-center gap-1.5 cursor-pointer active:scale-[0.95]"
         >
           <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.85} />
           <span>Reset</span>
@@ -1025,10 +1041,10 @@ export function ThemeCustomizeSheet({
                 triggerLightHaptic();
                 setTab(item.id);
               }}
-              className={`h-9 px-4 rounded-full text-[13.5px] font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer active:scale-[0.96] ${
+              className={`h-9 px-4 rounded-full text-[13.5px] font-semibold whitespace-nowrap shrink-0 transition-transform cursor-pointer active:scale-[0.96] ${
                 active
                   ? 'glass-bubble-sent text-white'
-                  : 'liquid-glass-pill text-[#0D1017] dark:text-[#F5F7FF]'
+                  : 'liquid-glass-scroll text-[#0D1017] dark:text-[#F5F7FF]'
               }`}
             >
               {item.label}
@@ -1236,7 +1252,7 @@ export function ThemeCustomizeSheet({
               className={`relative rounded-2xl overflow-hidden p-4 min-h-[164px] flex flex-col justify-end gap-2 border border-black/[0.06] dark:border-white/[0.08] ${selectedThemeMeta.canvasClass}`}
               style={{ fontFamily: selectedFontMeta.cssFamily }}
             >
-              <ThemeArtwork themeId={stagedTheme} />
+              <ThemeArtwork themeId={stagedTheme} compact />
               <div
                 className={`relative z-10 self-start max-w-[82%] px-3.5 py-2.5 rounded-[18px] msg-prose ${selectedThemeMeta.theirBubbleClass} ${selectedFontMeta.previewClass}`}
               >
