@@ -69,6 +69,13 @@ if (!fs.existsSync(manifestPath)) {
 
 let manifest = fs.readFileSync(manifestPath, 'utf8');
 
+if (!hasGoogleServices && !manifest.includes('xmlns:tools=')) {
+  manifest = manifest.replace(
+    /<manifest\b/,
+    '<manifest xmlns:tools="http://schemas.android.com/tools"'
+  );
+}
+
 const requiredPermissions = [
   'android.permission.INTERNET',
   'android.permission.POST_NOTIFICATIONS',
@@ -102,6 +109,13 @@ manifest = manifest.replace(
   /<application\b/,
   '<application\n        android:hardwareAccelerated="true"\n        android:largeHeap="true"'
 );
+
+if (!hasGoogleServices && !manifest.includes('com.google.firebase.provider.FirebaseInitProvider')) {
+  manifest = manifest.replace(
+    '</application>',
+    '        <provider android:name="com.google.firebase.provider.FirebaseInitProvider" android:authorities="${applicationId}.firebaseinitprovider" tools:node="remove" />\n    </application>'
+  );
+}
 
 if (!manifest.includes('firebase_messaging_auto_init_enabled')) {
   manifest = manifest.replace(
@@ -143,6 +157,7 @@ const packageName = pkgMatch ? pkgMatch[1] : 'com.havyn.chat';
 const hardenedMainActivity = `package ${packageName};
 
 import android.Manifest;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -156,36 +171,48 @@ import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
 import com.getcapacitor.WebViewListener;
+import java.util.List;
 
 public class MainActivity extends BridgeActivity {
     private static final String TAG = "HavynMainActivity";
     private static final int REQUEST_RECORD_AUDIO_CODE = 1001;
+    private PermissionRequest pendingAudioPermissionRequest = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
-        ensureAudioCapturePermission();
+        try {
+            EdgeToEdge.enable(this);
+        } catch (Exception e) {
+            Log.w(TAG, "EdgeToEdge skipped: " + e.getMessage());
+        }
         hardenWebView();
     }
 
-    private void ensureAudioCapturePermission() {
-        try {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-                    != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(
-                    this,
-                    new String[]{Manifest.permission.RECORD_AUDIO},
-                    REQUEST_RECORD_AUDIO_CODE
-                );
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "Runtime audio permission check skipped: " + t.getMessage());
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_RECORD_AUDIO_CODE && pendingAudioPermissionRequest != null) {
+            final PermissionRequest req = pendingAudioPermissionRequest;
+            pendingAudioPermissionRequest = null;
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            runOnUiThread(() -> {
+                try {
+                    if (granted) {
+                        req.grant(req.getResources());
+                    } else {
+                        req.deny();
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Pending WebView audio grant skipped: " + e.getMessage());
+                }
+            });
         }
     }
 
@@ -196,41 +223,56 @@ public class MainActivity extends BridgeActivity {
             if (webView != null) {
                 try {
                     webView.addJavascriptInterface(new HavynNativeBridge(), "HavynNative");
-                } catch (Throwable ignored) {}
+                } catch (Exception ignored) {}
                 try {
                     webView.setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
                         @Override
                         public void onPermissionRequest(final PermissionRequest request) {
-                            if (request == null) return;
-                            boolean wantsAudio = false;
-                            String[] resources = request.getResources();
-                            if (resources != null) {
-                                for (String res : resources) {
-                                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
-                                        wantsAudio = true;
-                                        break;
+                            try {
+                                if (request == null) return;
+                                boolean wantsAudio = false;
+                                String[] resources = request.getResources();
+                                if (resources != null) {
+                                    for (String res : resources) {
+                                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                                            wantsAudio = true;
+                                            break;
+                                        }
                                     }
                                 }
+                                if (wantsAudio) {
+                                    if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
+                                            == PackageManager.PERMISSION_GRANTED) {
+                                        runOnUiThread(() -> {
+                                            try {
+                                                request.grant(request.getResources());
+                                            } catch (Exception e) {
+                                                Log.w(TAG, "Audio request.grant failed: " + e.getMessage());
+                                            }
+                                        });
+                                    } else {
+                                        pendingAudioPermissionRequest = request;
+                                        ActivityCompat.requestPermissions(
+                                            MainActivity.this,
+                                            new String[]{Manifest.permission.RECORD_AUDIO},
+                                            REQUEST_RECORD_AUDIO_CODE
+                                        );
+                                    }
+                                    return;
+                                }
+                                super.onPermissionRequest(request);
+                            } catch (Exception e) {
+                                Log.w(TAG, "onPermissionRequest handled safely: " + e.getMessage());
                             }
-                            if (wantsAudio) {
-                                ensureAudioCapturePermission();
-                                runOnUiThread(() -> {
-                                    try {
-                                        request.grant(request.getResources());
-                                    } catch (Throwable ignored) {}
-                                });
-                                return;
-                            }
-                            super.onPermissionRequest(request);
                         }
                     });
-                } catch (Throwable t) {
-                    Log.w(TAG, "WebChromeClient audio hook skipped: " + t.getMessage());
+                } catch (Exception e) {
+                    Log.w(TAG, "BridgeWebChromeClient wrap skipped: " + e.getMessage());
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     try {
                         webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
-                    } catch (Throwable ignored) {}
+                    } catch (Exception ignored) {}
                 }
             }
             getBridge().addWebViewListener(new WebViewListener() {
@@ -246,12 +288,27 @@ public class MainActivity extends BridgeActivity {
                     return true;
                 }
             });
-        } catch (Throwable t) {
+        } catch (Exception t) {
             Log.w(TAG, "WebView hardening skipped: " + t.getMessage());
         }
     }
 
     private final class HavynNativeBridge {
+        @JavascriptInterface
+        public boolean isFirebaseInitialized() {
+            try {
+                Class<?> firebaseAppClass = Class.forName("com.google.firebase.FirebaseApp");
+                Object appsObj = firebaseAppClass.getMethod("getApps", Context.class)
+                    .invoke(null, MainActivity.this);
+                if (appsObj instanceof List<?>) {
+                    return !((List<?>) appsObj).isEmpty();
+                }
+                return false;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
         @JavascriptInterface
         public void requestIgnoreBatteryOptimizations() {
             runOnUiThread(() -> {
@@ -268,12 +325,12 @@ public class MainActivity extends BridgeActivity {
                             startActivity(intent);
                         }
                     }
-                } catch (Throwable ignored) {
+                } catch (Exception ignored) {
                     try {
                         Intent fallback = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                         fallback.setData(Uri.parse("package:" + getPackageName()));
                         startActivity(fallback);
-                    } catch (Throwable ignored2) {}
+                    } catch (Exception ignored2) {}
                 }
             });
         }

@@ -676,7 +676,7 @@ export default function App() {
           void requestNotificationPermissions();
         }
       });
-    }, 600);
+    }, 3000);
 
     return () => {
       cancelled = true;
@@ -961,11 +961,16 @@ export default function App() {
       }
     };
 
-    void syncDirectoryAndPresence();
-    const timer = window.setInterval(syncDirectoryAndPresence, 15_000);
+    let interval = 0;
+    const initialSyncTimer = window.setTimeout(() => {
+      if (stopped) return;
+      void syncDirectoryAndPresence();
+      interval = window.setInterval(syncDirectoryAndPresence, 15_000);
+    }, 3000);
     return () => {
       stopped = true;
-      window.clearInterval(timer);
+      window.clearTimeout(initialSyncTimer);
+      if (interval) window.clearInterval(interval);
     };
   }, [currentUser?.userId, persistUser]);
 

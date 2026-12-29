@@ -438,19 +438,29 @@ export function initOneSignalBridge(
 export async function registerPushNotifications(
   onToken?: (token: string, oneSignalId?: string) => Promise<void> | void
 ): Promise<void> {
-  if (!isNativePlatformSafe() || !isPluginAvailableSafe('PushNotifications')) return;
-
-  if ((latestFcmToken || latestOneSignalId) && onToken) {
-    try {
-      await onToken(latestFcmToken || '', latestOneSignalId || undefined);
-    } catch {
-      // ignore transient network error
-    }
-  }
-
-  if (pushRegistered) return;
-
   try {
+    if (!isNativePlatformSafe() || !isPluginAvailableSafe('PushNotifications')) return;
+
+    const nativeBridge = (window as unknown as {
+      HavynNative?: { isFirebaseInitialized?: () => boolean };
+    }).HavynNative;
+    if (
+      typeof nativeBridge?.isFirebaseInitialized === 'function' &&
+      !nativeBridge.isFirebaseInitialized()
+    ) {
+      return;
+    }
+
+    if ((latestFcmToken || latestOneSignalId) && onToken) {
+      try {
+        await onToken(latestFcmToken || '', latestOneSignalId || undefined);
+      } catch {
+        // ignore transient network error
+      }
+    }
+
+    if (pushRegistered) return;
+
     let status = await PushNotifications.checkPermissions();
     if (status?.receive === 'prompt') {
       status = await PushNotifications.requestPermissions();
@@ -459,7 +469,7 @@ export async function registerPushNotifications(
     await PushNotifications.register();
     pushRegistered = true;
   } catch {
-    // FCM unavailable, missing google-services.json, or permission denied
+    // FCM unavailable, missing google-services.json, FirebaseApp uninitialized, or permission denied
   }
 }
 
@@ -469,78 +479,82 @@ async function handleNotificationAction(params: {
   data?: Record<string, unknown>;
   notificationId?: number;
 }): Promise<void> {
-  const { actionId, inputValue, data, notificationId } = params;
-  const type = String(data?.type || 'message');
-  const roomId = String(data?.roomId || data?.chatId || '');
-  const senderId = String(data?.senderId || '');
-  const callId = String(data?.callId || '');
-  const numericId =
-    typeof notificationId === 'number'
-      ? notificationId
-      : Number(data?.notificationId || 0) || undefined;
+  try {
+    const { actionId, inputValue, data, notificationId } = params;
+    const type = String(data?.type || 'message');
+    const roomId = String(data?.roomId || data?.chatId || '');
+    const senderId = String(data?.senderId || '');
+    const callId = String(data?.callId || '');
+    const numericId =
+      typeof notificationId === 'number'
+        ? notificationId
+        : Number(data?.notificationId || 0) || undefined;
 
-  if (actionId === CHAT_REPLY_ACTION_ID) {
-    const reply = String(inputValue || '').trim();
-    if (reply && roomId && currentHandlers?.onInlineReply) {
-      try {
-        await currentHandlers.onInlineReply(roomId, senderId, reply);
+    if (actionId === CHAT_REPLY_ACTION_ID) {
+      const reply = String(inputValue || '').trim();
+      if (reply && roomId && currentHandlers?.onInlineReply) {
+        try {
+          await currentHandlers.onInlineReply(roomId, senderId, reply);
+          await clearRoomNotifications(roomId);
+          await showReplyConfirmationNotification({
+            notificationId: numericId,
+            roomId,
+            senderId,
+            replyText: reply,
+          });
+        } catch {
+          // ignore transient write error
+        }
+      } else if (roomId && senderId) {
         await clearRoomNotifications(roomId);
-        await showReplyConfirmationNotification({
-          notificationId: numericId,
-          roomId,
-          senderId,
-          replyText: reply,
-        });
-      } catch {
-        // ignore transient write error
+        currentHandlers?.onOpenChat(roomId, senderId);
       }
-    } else if (roomId && senderId) {
-      await clearRoomNotifications(roomId);
-      currentHandlers?.onOpenChat(roomId, senderId);
+      return;
     }
-    return;
-  }
 
-  if (actionId === CHAT_MARK_READ_ACTION_ID) {
-    if (roomId && currentHandlers?.onMarkRead) {
-      try {
-        await currentHandlers.onMarkRead(roomId, senderId);
-      } catch {
-        // ignore
+    if (actionId === CHAT_MARK_READ_ACTION_ID) {
+      if (roomId && currentHandlers?.onMarkRead) {
+        try {
+          await currentHandlers.onMarkRead(roomId, senderId);
+        } catch {
+          // ignore
+        }
       }
+      await dismissNotificationById(numericId);
+      if (roomId) {
+        await clearRoomNotifications(roomId);
+      }
+      return;
     }
-    await dismissNotificationById(numericId);
+
+    if (actionId === CALL_DECLINE_ACTION_ID) {
+      if (roomId && callId && currentHandlers?.onDeclineCall) {
+        try {
+          await currentHandlers.onDeclineCall(roomId, callId);
+        } catch {
+          // ignore
+        }
+      } else if (roomId) {
+        await rtdb.patchCall(roomId, { status: 'declined', endedAt: Date.now() }).catch(() => {});
+      }
+      await dismissNotificationById(numericId);
+      return;
+    }
+
+    if (actionId === CALL_ANSWER_ACTION_ID || (type === 'call' && roomId && callId)) {
+      currentHandlers?.onOpenCall?.(roomId, callId);
+      await dismissNotificationById(numericId);
+      return;
+    }
+
     if (roomId) {
       await clearRoomNotifications(roomId);
     }
-    return;
-  }
-
-  if (actionId === CALL_DECLINE_ACTION_ID) {
-    if (roomId && callId && currentHandlers?.onDeclineCall) {
-      try {
-        await currentHandlers.onDeclineCall(roomId, callId);
-      } catch {
-        // ignore
-      }
-    } else if (roomId) {
-      await rtdb.patchCall(roomId, { status: 'declined', endedAt: Date.now() }).catch(() => {});
+    if (roomId && senderId) {
+      currentHandlers?.onOpenChat(roomId, senderId);
     }
-    await dismissNotificationById(numericId);
-    return;
-  }
-
-  if (actionId === CALL_ANSWER_ACTION_ID || (type === 'call' && roomId && callId)) {
-    currentHandlers?.onOpenCall?.(roomId, callId);
-    await dismissNotificationById(numericId);
-    return;
-  }
-
-  if (roomId) {
-    await clearRoomNotifications(roomId);
-  }
-  if (roomId && senderId) {
-    currentHandlers?.onOpenChat(roomId, senderId);
+  } catch {
+    // ignore native notification action handling errors
   }
 }
 
@@ -722,39 +736,47 @@ export async function initNotificationSystem(handlers: NotificationHandlers): Pr
     }
   }
 
-  if (isNativePlatformSafe()) {
-    await setupNativeNotifications();
+  try {
+    if (isNativePlatformSafe()) {
+      await setupNativeNotifications();
+    }
+  } catch {
+    // ignore native setup failures
   }
 }
 
 export async function requestNotificationPermissions(): Promise<boolean> {
-  if (isNativePlatformSafe()) {
-    let granted = false;
-    if (isPluginAvailableSafe('LocalNotifications')) {
-      try {
-        let status = await LocalNotifications.checkPermissions();
-        if (status?.display === 'prompt' || status?.display === 'prompt-with-rationale') {
-          status = await LocalNotifications.requestPermissions();
+  try {
+    if (isNativePlatformSafe()) {
+      let granted = false;
+      if (isPluginAvailableSafe('LocalNotifications')) {
+        try {
+          let status = await LocalNotifications.checkPermissions();
+          if (status?.display === 'prompt' || status?.display === 'prompt-with-rationale') {
+            status = await LocalNotifications.requestPermissions();
+          }
+          granted = status?.display === 'granted';
+        } catch {
+          // ignore permission prompt error
         }
-        granted = status?.display === 'granted';
-      } catch {
-        // ignore permission prompt error
       }
+      await registerPushNotifications(currentHandlers?.onFcmToken);
+      return granted;
     }
-    await registerPushNotifications(currentHandlers?.onFcmToken);
-    return granted;
-  }
 
-  if (typeof Notification !== 'undefined') {
-    if (Notification.permission === 'granted') return true;
-    if (Notification.permission === 'default') {
-      try {
-        const res = await Notification.requestPermission();
-        return res === 'granted';
-      } catch {
-        return false;
+    if (typeof Notification !== 'undefined') {
+      if (Notification.permission === 'granted') return true;
+      if (Notification.permission === 'default') {
+        try {
+          const res = await Notification.requestPermission();
+          return res === 'granted';
+        } catch {
+          return false;
+        }
       }
     }
+  } catch {
+    // ignore permission errors
   }
   return false;
 }

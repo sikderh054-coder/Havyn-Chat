@@ -43,6 +43,7 @@ function popTopFromStack(fromPopState: boolean): boolean {
 export function initBackNavigation(): void {
   if (initialized || typeof window === 'undefined') return;
   initialized = true;
+  const initTimestamp = Date.now();
 
   // Browser / Android WebView gesture & hardware Back via popstate
   window.addEventListener('popstate', () => {
@@ -65,24 +66,16 @@ export function initBackNavigation(): void {
       Capacitor.isPluginAvailable('App')
     ) {
       void App.addListener('backButton', () => {
-        const handled = popTopFromStack(false);
-        if (!handled) {
-          // Already on main Inbox/Home screen: minimize smoothly (fallback to exit)
-          try {
-            void App.minimizeApp().catch(() => {
-              try {
-                void App.exitApp();
-              } catch {
-                // ignore
-              }
-            });
-          } catch {
-            try {
-              void App.exitApp();
-            } catch {
-              // ignore
+        try {
+          const handled = popTopFromStack(false);
+          if (!handled && Date.now() - initTimestamp > 1500) {
+            // Already on main Inbox/Home screen: minimize smoothly (never force-crash on boot)
+            if (typeof App.minimizeApp === 'function') {
+              void App.minimizeApp().catch(() => {});
             }
           }
+        } catch {
+          // ignore backButton bridge errors
         }
       });
     }
